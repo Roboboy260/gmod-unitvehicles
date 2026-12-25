@@ -37,11 +37,6 @@ function ENT:Initialize()
                 lockIconAng = true
             } )
 		end
-		local index = self:EntIndex()
-		hook.Add("PostDrawOpaqueRenderables", "DrawCheckpoint_" .. index, function()
-			if not IsValid(self) then hook.Remove("PostDrawOpaqueRenderables", "DrawCheckpoint_" .. index) return end
-			self:Draw()
-		end)
 	end
 
 	if SERVER then
@@ -63,258 +58,61 @@ end
 
 if CLIENT then
 	local ang0 = Angle(0, 0, 0)
-	function ENT:Draw()
-		local id = self:GetID()
-		local speedlimit = self:GetSpeedLimit() or math.huge
-		if not id then return end
-		local pos = self:GetPos()
-		
-		local lp = LocalPlayer()
-		local dist = lp:GetPos():Distance(self:GetPos())
-        local distInMeters = dist * 0.01905
-		local distInFeet  = distInMeters * 3.28084
-		local distInYards = distInMeters * 1.09361
+	local fadeStart = 9000
+	local fadeEnd = 300
+	local fadeRange = fadeStart - fadeEnd
+	local drawColor = Color(255, 255, 255, 255)
+	local outlineColor = Color(0, 0, 0, 50)
+	local arrowMat
+	local unitsCvar
+	local visible = {}
+	local visiblePool = {}
 
-		local fadeStart = 9000
-		local fadeEnd = 300
+	local checkpointCache, checkpointFrame
 
-		local fade = 1 - math.Clamp((dist - fadeEnd) / (fadeStart - fadeEnd), 0, 1)
-		
-		if not UVHUDRace and IsValid(LocalPlayer():GetActiveWeapon()) and LocalPlayer():GetActiveWeapon():GetClass() == "gmod_tool" then
-
-			cam.Start3D()
-
-			render.SetColorMaterial()
-			if InfMap then render.OverrideDepthEnable(true, true) end
-
-			local pos = (InfMap and self:GetLocalPos()) or self:GetPos()
-			local max = (InfMap and self:GetLocalMaxPos()) or self:GetMaxPos()
-
-			local chunk = (InfMap and self:GetChunk()) or nil
-			local maxChunk = (InfMap and self:GetChunkMax()) or nil
-
-			local max = max - pos
-
-			if InfMap then
-				local lpChunk = LocalPlayer().CHUNK_OFFSET
-				if lpChunk ~= chunk and lpChunk ~= maxChunk then
-					if InfMap then render.OverrideDepthEnable(false, false) end
-					cam.End3D()
-					return
-				end
-			end
-			if id == 0 then
-				render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 255, 255, 100 * fade))
-				if not InfMap then
-					render.DrawBox(pos, ang0, vec0, max, Color(255, 255, 255, 100 * fade))
-				end
-			elseif id == 1 then
-				if self:GetFinishLine() then
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 0, 0, 100 * fade))
-					if not InfMap then
-						render.DrawBox(pos, ang0, vec0, max, Color(255, 0, 0, 100 * fade))
-					end
-				else
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(0, 255, 0, 100 * fade))
-					if not InfMap then
-						render.DrawBox(pos, ang0, vec0, max, Color(0, 255, 0, 100 * fade))
-					end
-				end
-			else
-				if self:GetFinishLine() then
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 0, 0, 100 * fade))
-					if not InfMap then
-						render.DrawBox(pos, ang0, vec0, max, Color(255, 0, 0, 100 * fade))
-					end
-				else
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 255, 0, 100 * fade))
-					if not InfMap then
-						render.DrawBox(pos, ang0, vec0, max, Color(255, 255, 0, 100 * fade))
-					end
-				end
-			end
-
-			if InfMap then render.OverrideDepthEnable(false, false) end
-			cam.End3D()
-
-			local textScale = Lerp(fade, 0.01, 1)
-			cam.Start2D()
-			
-			if InfMap then render.OverrideDepthEnable(true, true) end
-				local point = (InfMap and ((self:GetLocalPos() + self:GetLocalMaxPos()) / 2)) or (pos + self:OBBCenter())
-				local data2D = point:ToScreen()
-				local cx, cy = data2D.x, data2D.y
-				
-				local m = Matrix()
-				m:Translate(Vector(cx, cy, 0))
-				m:Scale(Vector(textScale, textScale, 1))
-				m:Translate(Vector(-cx, -cy, 0))
-
-				cam.PushModelMatrix(m)
-					if id == 0 then
-						local blink = 255 * math.abs(math.sin(RealTime() * 4))
-						draw.SimpleText( UVString("uv.racemanager.invalid"), "UVFont4", data2D.x, data2D.y - 10, Color( 255, blink, blink, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-						draw.SimpleText( string.format( UVString("uv.racemanager.speedlimit"), tostring(speedlimit) ), "UVFont4", data2D.x, data2D.y + 10, Color( 255, 255, 255, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-					elseif id == 1 then
-						if self:GetFinishLine() then
-							draw.SimpleText( UVString("uv.racemanager.finishline"), "UVFont4", data2D.x, data2D.y - 10, Color( 255, 50, 50, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-							draw.SimpleText( string.format( UVString("uv.racemanager.speedlimit"), tostring(speedlimit) ), "UVFont4", data2D.x, data2D.y + 10, Color( 255, 255, 255, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-						else
-							draw.SimpleText( UVString("uv.racemanager.startline"), "UVFont4", data2D.x, data2D.y - 10, Color( 50, 255, 50, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-							draw.SimpleText( string.format( UVString("uv.racemanager.speedlimit"), tostring(speedlimit) ), "UVFont4", data2D.x, data2D.y + 10, Color( 255, 255, 255, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-						end
-					else
-						if self:GetFinishLine() then
-							draw.SimpleText( UVString("uv.racemanager.finishline") .. ": " .. id, "UVFont4", data2D.x, data2D.y - 10, Color( 255, 50, 50, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-							draw.SimpleText( string.format( UVString("uv.racemanager.speedlimit"), tostring(speedlimit) ), "UVFont4", data2D.x, data2D.y + 10, Color( 255, 255, 255, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-						else
-							draw.SimpleText( string.format( UVString("uv.racemanager.checkpoint"), id ), "UVFont4", data2D.x, data2D.y - 10, Color( 255, 255, 0, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-							draw.SimpleText( string.format( UVString("uv.racemanager.speedlimit"), tostring(speedlimit) ), "UVFont4", data2D.x, data2D.y + 10, Color( 255, 255, 255, 255 * fade ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
-						end
-					end
-				cam.PopModelMatrix()
-
-			if InfMap then render.OverrideDepthEnable(false, false) end
-			cam.End2D()
-
-		elseif UVHUDRace then
-			
-			if not UVHUDDisplayRacing then return end
-			if not UVHUDRaceCurrentCheckpoint then return end
-			if UVHUDRaceInfo and not UVHUDRaceInfo.Info.VisibleCheckpoints then return end
-			--Show current checkpoint and the checkpoint after that
-			local currentcheckpoint = UVHUDRaceCurrentCheckpoint + 1
-			local nextcheckpoint = currentcheckpoint + 1 
-
-			if nextcheckpoint > GetGlobalInt("uvrace_checkpoints") then
-				nextcheckpoint = 1
-			end
-
-			if (id ~= currentcheckpoint and id ~= nextcheckpoint) or id == 0 then return end//or id == 0 then return end
-
-			local pos = (InfMap and self:GetLocalPos()) or self:GetPos()
-			local max = (InfMap and self:GetLocalMaxPos()) or self:GetMaxPos()
-
-			local chunk = (InfMap and self:GetChunk()) or nil
-			local maxChunk = (InfMap and self:GetChunkMax()) or nil
-
-			if InfMap then
-				local lpChunk = LocalPlayer().CHUNK_OFFSET
-				if lpChunk ~= chunk then return end
-			end
-			
-			cam.Start3D()
-			if InfMap then render.OverrideDepthEnable(true, true) end
-			render.SetColorMaterial()
-
-			local max = max - pos
-			local arrowMat = Material("unitvehicles/icons/minimap_icon_car.png")
-
-			if id == currentcheckpoint then
-				if id == GetGlobalInt("uvrace_checkpoints") then --Finish line
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 255, 255, 255 * fade))
-				else
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(0, 255, 0, 255 * fade))
-				end
-			else
-				if id == GetGlobalInt("uvrace_checkpoints") then --Finish line
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 255, 255, 255 * fade))
-				elseif UVHUDRaceCurrentLap ~= UVHUDRaceLaps or id ~= 1 then --Last lap
-					render.DrawWireframeBox(pos, ang0, vec0, max, Color(255, 255, 0, 255 * fade))
-				end
-			end
-
-			if InfMap then render.OverrideDepthEnable(false, false) end
-			cam.End3D()
-			
-			local textScale = Lerp(fade, 0.25, 1)
-			
-			local unitType = GetConVar("unitvehicle_unitstype"):GetInt()
-
-			local displayDist, displayString
-			if unitType == 1 then
-				displayDist = distInFeet
-				displayString = UVString("uv.dist.feet")
-			elseif unitType == 2 then
-				displayDist = distInYards
-				displayString = UVString("uv.dist.yards")
-			else
-				displayDist = distInMeters
-				displayString = UVString("uv.dist.meter")
-			end
-		
-			cam.Start2D()
-			
-			if InfMap then render.OverrideDepthEnable(true, true) end
-				local point = (InfMap and ((self:GetLocalPos() + self:GetLocalMaxPos()) / 2)) or (pos + self:OBBCenter())
-				local data2D = point:ToScreen()
-				local cx, cy = data2D.x, data2D.y
-				
-				local m = Matrix()
-				m:Translate(Vector(cx, cy, 0))
-				m:Scale(Vector(textScale, textScale, 1))
-				m:Translate(Vector(-cx, -cy, 0))
-
-				local cptext = UVString("uv.race.hud.check")
-				local hidearrow = nil
-				
-				if id == GetGlobalInt("uvrace_checkpoints") then --Finish line
-					if UVHUDRaceCurrentLap == UVHUDRaceLaps then --Last lap
-						cptext = UVString("uv.race.finish")
-						hidearrow = true
-					else
-						cptext = UVString("uv.race.hud.lap") .. " " .. (UVHUDRaceCurrentLap + 1)
-					end
-				end
-
-				cam.PushModelMatrix(m)
-					if id == currentcheckpoint then
-						draw.SimpleTextOutlined( string.format( displayString, math.Round(displayDist) ), "UVFont5ShadowLarge", data2D.x, data2D.y - 125, Color( 255, 255, 255 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 2.25, Color( 0, 0, 0, 50 ) )
-						draw.SimpleTextOutlined( cptext, "UVFont5UI", data2D.x, data2D.y - 70, Color( 255, 255, 255 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 2.25, Color( 0, 0, 0, 50 ) )
-
-						local lp = LocalPlayer()
-						local playerForward = lp:GetForward()
-						playerForward.z = 0
-						playerForward:Normalize()
-
-						local center = pos + self:OBBCenter()
-						local nextEnt
-						for _, ent in ipairs(ents.FindByClass(self:GetClass())) do
-							if ent:GetID() == nextcheckpoint then
-								nextEnt = ent
-								break
-							end
-						end
-						if IsValid(nextEnt) then
-							local nextCenter = nextEnt:GetPos() + nextEnt:OBBCenter()
-							local toNext = nextCenter - center
-							toNext.z = 0
-							toNext:Normalize()
-
-							-- Signed angle between player forward and checkpoint direction
-							local dot = playerForward:Dot(toNext)
-							local cross = playerForward:Cross(toNext).z
-							local angleDiff = math.deg(math.atan2(cross, dot))
-
-							-- Clamp to -90..90 so arrow only rotates left/right
-							angleDiff = math.Clamp(angleDiff * 2, -90, 90)
-
-							-- Draw arrow in 2D HUD
-							local screenPos = center:ToScreen()
-							local size = 40
-
-							surface.SetMaterial(arrowMat)
-							surface.SetDrawColor(255, 255, 255, 255 * fade)
-							if not hidearrow then
-								surface.DrawTexturedRectRotated(data2D.x, data2D.y, size, size, angleDiff)
-							end
-						end
-					end
-				cam.PopModelMatrix()
-
-			if InfMap then render.OverrideDepthEnable(false, false) end
-			cam.End2D()
+	function UVGetCheckpoints()
+		if checkpointFrame ~= FrameNumber() then
+			checkpointFrame = FrameNumber()
+			checkpointCache = ents.FindByClass("uvrace_checkpoint")
 		end
+
+		return checkpointCache
+	end
+
+	local function getFade(dist)
+		return 1 - math.Clamp((dist - fadeEnd) / fadeRange, 0, 1)
+	end
+
+	local function setDrawColor(r, g, b, a)
+		drawColor.r = r
+		drawColor.g = g
+		drawColor.b = b
+		drawColor.a = a
+		return drawColor
+	end
+
+	local function getCheckpointPos(ent)
+		if InfMap then
+			return ent:GetLocalPos(), ent:GetLocalMaxPos(), ent:GetChunk(), ent:GetChunkMax()
+		end
+		return ent:GetPos(), ent:GetMaxPos()
+	end
+
+	local function pushTextScale(cx, cy, textScale)
+		local m = Matrix()
+		m:Translate(Vector(cx, cy, 0))
+		m:Scale(Vector(textScale, textScale, 1))
+		m:Translate(Vector(-cx, -cy, 0))
+		cam.PushModelMatrix(m)
+	end
+
+	local function getScreenPoint(ent, pos)
+		local point = (InfMap and ((ent:GetLocalPos() + ent:GetLocalMaxPos()) / 2)) or (pos + ent:OBBCenter())
+		return point:ToScreen()
+	end
+
+	-- Drawing is handled once per frame by UVRace_DrawCheckpoints.
+	function ENT:Draw()
 	end
 
 	function ENT:TestCollision(startpos, delta, isbox, extents, mask)
@@ -326,6 +124,276 @@ if CLIENT then
 			GMinimap:RemoveBlipById( self.blip_id )
 		end
 	end
+
+	hook.Add("PostDrawOpaqueRenderables", "UVRace_DrawCheckpoints", function(depth, skybox)
+		if depth or skybox then return end
+
+		local lp = LocalPlayer()
+		if not IsValid(lp) then return end
+
+		local racing = UVHUDRace
+		local showRace = racing and UVHUDDisplayRacing and UVHUDRaceCurrentCheckpoint
+		if showRace and UVHUDRaceInfo and not UVHUDRaceInfo.Info.VisibleCheckpoints then
+			showRace = false
+		end
+
+		local showTool = false
+		if not racing then
+			local wep = lp:GetActiveWeapon()
+			showTool = IsValid(wep) and wep:GetClass() == "gmod_tool"
+		end
+
+		if not showRace and not showTool then return end
+
+		local checkpoints = UVGetCheckpoints()
+		local cpCount = #checkpoints
+		if cpCount == 0 then return end
+
+		local lpPos = lp:GetPos()
+		local lpChunk = InfMap and lp.CHUNK_OFFSET or nil
+		local totalCheckpoints = GetGlobalInt("uvrace_checkpoints")
+		local currentcheckpoint, nextcheckpoint
+		local byId
+
+		if showRace then
+			currentcheckpoint = UVHUDRaceCurrentCheckpoint + 1
+			nextcheckpoint = currentcheckpoint + 1
+			if nextcheckpoint > totalCheckpoints then
+				nextcheckpoint = 1
+			end
+			byId = {}
+		end
+
+		local visibleCount = 0
+
+		for i = 1, cpCount do
+			local ent = checkpoints[i]
+			local id = ent:GetID()
+			if id then
+				if showRace then
+					byId[id] = ent
+				end
+
+				local shouldDraw = showTool
+				if showRace then
+					shouldDraw = (id == currentcheckpoint or id == nextcheckpoint) and id ~= 0
+				end
+
+				if shouldDraw then
+					local dist = lpPos:Distance(ent:GetPos())
+					local fade = getFade(dist)
+					if fade > 0 then
+						local pos, max, chunk, maxChunk = getCheckpointPos(ent)
+						local skipChunk = false
+						if InfMap then
+							if showTool then
+								skipChunk = lpChunk ~= chunk and lpChunk ~= maxChunk
+							else
+								skipChunk = lpChunk ~= chunk
+							end
+						end
+
+						if not skipChunk then
+							visibleCount = visibleCount + 1
+							local data = visiblePool[visibleCount]
+							if not data then
+								data = {}
+								visiblePool[visibleCount] = data
+							end
+							data.ent = ent
+							data.id = id
+							data.pos = pos
+							data.max = max - pos
+							data.dist = dist
+							data.fade = fade
+							visible[visibleCount] = data
+						end
+					end
+				end
+			end
+		end
+
+		if visibleCount == 0 then return end
+
+		render.SetColorMaterial()
+		if InfMap then render.OverrideDepthEnable(true, true) end
+
+		if showTool then
+			for i = 1, visibleCount do
+				local data = visible[i]
+				local ent = data.ent
+				local id = data.id
+				local fadeA = 100 * data.fade
+				local finish = ent:GetFinishLine()
+
+				if id == 0 then
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 255, fadeA))
+					if not InfMap then
+						render.DrawBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 255, fadeA))
+					end
+				elseif finish then
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 0, 0, fadeA))
+					if not InfMap then
+						render.DrawBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 0, 0, fadeA))
+					end
+				elseif id == 1 then
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(0, 255, 0, fadeA))
+					if not InfMap then
+						render.DrawBox(data.pos, ang0, vec0, data.max, setDrawColor(0, 255, 0, fadeA))
+					end
+				else
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 0, fadeA))
+					if not InfMap then
+						render.DrawBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 0, fadeA))
+					end
+				end
+			end
+		else
+			for i = 1, visibleCount do
+				local data = visible[i]
+				local id = data.id
+				local fadeA = 255 * data.fade
+
+				if id == currentcheckpoint then
+					if id == totalCheckpoints then
+						render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 255, fadeA))
+					else
+						render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(0, 255, 0, fadeA))
+					end
+				elseif id == totalCheckpoints then
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 255, fadeA))
+				elseif UVHUDRaceCurrentLap ~= UVHUDRaceLaps or id ~= 1 then
+					render.DrawWireframeBox(data.pos, ang0, vec0, data.max, setDrawColor(255, 255, 0, fadeA))
+				end
+			end
+		end
+
+		if InfMap then render.OverrideDepthEnable(false, false) end
+
+		cam.Start2D()
+		if InfMap then render.OverrideDepthEnable(true, true) end
+
+		if showTool then
+			local strInvalid = UVString("uv.racemanager.invalid")
+			local strSpeedLimit = UVString("uv.racemanager.speedlimit")
+			local strFinish = UVString("uv.racemanager.finishline")
+			local strStart = UVString("uv.racemanager.startline")
+			local strCheckpoint = UVString("uv.racemanager.checkpoint")
+			local blink = 255 * math.abs(math.sin(RealTime() * 4))
+
+			for i = 1, visibleCount do
+				local data = visible[i]
+				local ent = data.ent
+				local id = data.id
+				local fade = data.fade
+				local textScale = Lerp(fade, 0.01, 1)
+				local data2D = getScreenPoint(ent, data.pos)
+				local cx, cy = data2D.x, data2D.y
+				local speedlimit = ent:GetSpeedLimit() or math.huge
+				local finish = ent:GetFinishLine()
+
+				pushTextScale(cx, cy, textScale)
+					if id == 0 then
+						draw.SimpleText(strInvalid, "UVFont4", cx, cy - 10, setDrawColor(255, blink, blink, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+						draw.SimpleText(string.format(strSpeedLimit, tostring(speedlimit)), "UVFont4", cx, cy + 10, setDrawColor(255, 255, 255, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+					elseif id == 1 then
+						if finish then
+							draw.SimpleText(strFinish, "UVFont4", cx, cy - 10, setDrawColor(255, 50, 50, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+						else
+							draw.SimpleText(strStart, "UVFont4", cx, cy - 10, setDrawColor(50, 255, 50, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+						end
+						draw.SimpleText(string.format(strSpeedLimit, tostring(speedlimit)), "UVFont4", cx, cy + 10, setDrawColor(255, 255, 255, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+					else
+						if finish then
+							draw.SimpleText(strFinish .. ": " .. id, "UVFont4", cx, cy - 10, setDrawColor(255, 50, 50, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+						else
+							draw.SimpleText(string.format(strCheckpoint, id), "UVFont4", cx, cy - 10, setDrawColor(255, 255, 0, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+						end
+						draw.SimpleText(string.format(strSpeedLimit, tostring(speedlimit)), "UVFont4", cx, cy + 10, setDrawColor(255, 255, 255, 255 * fade), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+					end
+				cam.PopModelMatrix()
+			end
+		else
+			unitsCvar = unitsCvar or GetConVar("unitvehicle_unitstype")
+			local unitType = unitsCvar and unitsCvar:GetInt() or 0
+			local displayString
+			if unitType == 1 then
+				displayString = UVString("uv.dist.feet")
+			elseif unitType == 2 then
+				displayString = UVString("uv.dist.yards")
+			else
+				displayString = UVString("uv.dist.meter")
+			end
+
+			local strCheck = UVString("uv.race.hud.check")
+			local strFinish = UVString("uv.race.finish")
+			local strLap = UVString("uv.race.hud.lap")
+			arrowMat = arrowMat or Material("unitvehicles/icons/minimap_icon_car.png")
+
+			for i = 1, visibleCount do
+				local data = visible[i]
+				if data.id == currentcheckpoint then
+					local ent = data.ent
+					local fade = data.fade
+					local dist = data.dist
+					local distInMeters = dist * 0.01905
+					local displayDist
+					if unitType == 1 then
+						displayDist = distInMeters * 3.28084
+					elseif unitType == 2 then
+						displayDist = distInMeters * 1.09361
+					else
+						displayDist = distInMeters
+					end
+
+					local textScale = Lerp(fade, 0.25, 1)
+					local data2D = getScreenPoint(ent, data.pos)
+					local cx, cy = data2D.x, data2D.y
+
+					local cptext = strCheck
+					local hidearrow = nil
+					if data.id == totalCheckpoints then
+						if UVHUDRaceCurrentLap == UVHUDRaceLaps then
+							cptext = strFinish
+							hidearrow = true
+						else
+							cptext = strLap .. " " .. (UVHUDRaceCurrentLap + 1)
+						end
+					end
+
+					pushTextScale(cx, cy, textScale)
+						draw.SimpleTextOutlined(string.format(displayString, math.Round(displayDist)), "UVFont5ShadowLarge", cx, cy - 125, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 2.25, outlineColor)
+						draw.SimpleTextOutlined(cptext, "UVFont5UI", cx, cy - 70, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 2.25, outlineColor)
+
+						local nextEnt = byId[nextcheckpoint]
+						if not hidearrow and IsValid(nextEnt) then
+							local playerForward = lp:GetForward()
+							playerForward.z = 0
+							playerForward:Normalize()
+
+							local center = data.pos + ent:OBBCenter()
+							local nextCenter = nextEnt:GetPos() + nextEnt:OBBCenter()
+							local toNext = nextCenter - center
+							toNext.z = 0
+							toNext:Normalize()
+
+							local dot = playerForward:Dot(toNext)
+							local cross = playerForward:Cross(toNext).z
+							local angleDiff = math.deg(math.atan2(cross, dot))
+							angleDiff = math.Clamp(angleDiff * 2, -90, 90)
+
+							surface.SetMaterial(arrowMat)
+							surface.SetDrawColor(255, 255, 255, 255 * fade)
+							surface.DrawTexturedRectRotated(cx, cy, 40, 40, angleDiff)
+						end
+					cam.PopModelMatrix()
+				end
+			end
+		end
+
+		if InfMap then render.OverrideDepthEnable(false, false) end
+		cam.End2D()
+	end)
 end
 
 if SERVER then

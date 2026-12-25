@@ -67,7 +67,7 @@ if SERVER then
     end
 
 	function ENT:Think()
-		if UVJammerDeployed then
+		if UVIsEntityJammed(self) then
 			self:BombExplode()
 		end
 	end

@@ -201,7 +201,7 @@ UV_UI.racing.undercover.events = {
         local ResultPanel = vgui.Create("DFrame")
         local OK = vgui.Create("DButton")
         
-        BackgroundPanel:SetSize(w, h)
+        BackgroundPanel:SetSize(UV_GetScreenW(), h) -- tint covers the whole screen, even on ultrawide
         BackgroundPanel:SetZPos(0)
         
         ResultPanel:Add(OK)
@@ -393,7 +393,8 @@ UV_UI.racing.undercover.events = {
             end
             
             local mat = Matrix()
-            mat:Translate(Vector(w*0.5, h*0.5, 0))
+            local panelX = self:LocalToScreen(0, 0) -- cam.Start2D draws in screen space; the panel is centred on wide screens
+            mat:Translate(Vector(panelX + w*0.5, h*0.5, 0))
             mat:Scale(Vector(zoomScale, zoomScale, 1))
             mat:Translate(Vector(-(w*0.5), -(h*0.5), 0))
             
@@ -664,6 +665,14 @@ UV_UI.racing.undercover.events = {
 			})
 		end
 	end,
+
+	onKnockedOut = function(text)
+		UV_UI.racing.undercover.events.CenterNotification({
+			text = text,
+			color = Color(200, 75, 75),
+			immediate = true,
+		})
+	end,
 }
 
 UV_UI.pursuit.undercover.events = {
@@ -807,7 +816,7 @@ UV_UI.pursuit.undercover.events = {
         local ResultPanel = vgui.Create("DFrame")
         local OK = vgui.Create("DButton")
         
-        BackgroundPanel:SetSize(w, h)
+        BackgroundPanel:SetSize(UV_GetScreenW(), h) -- tint covers the whole screen, even on ultrawide
         BackgroundPanel:SetZPos(0)
         
         ResultPanel:Add(OK)
@@ -914,7 +923,8 @@ UV_UI.pursuit.undercover.events = {
             end
             
             local mat = Matrix()
-            mat:Translate(Vector(w*0.5, h*0.5, 0))
+            local panelX = self:LocalToScreen(0, 0) -- cam.Start2D draws in screen space; the panel is centred on wide screens
+            mat:Translate(Vector(panelX + w*0.5, h*0.5, 0))
             mat:Scale(Vector(zoomScale, zoomScale, 1))
             mat:Translate(Vector(-(w*0.5), -(h*0.5), 0))
             
@@ -1451,7 +1461,7 @@ local function undercover_pursuit_main( ... )
             end
         end
         
-        draw.DrawText(cname,"UVUndercoverWhiteFont", w * 0.5, 0, UVColors.Undercover_Accent2,TEXT_ALIGN_CENTER)
+        draw.DrawText(cname,"UVUndercoverWhiteFont", UV_UI.AnchorC(w * 0.5), 0, UVColors.Undercover_Accent2,TEXT_ALIGN_CENTER)
     end
     
     -- [ Upper Right Info Box ] --
@@ -1610,7 +1620,7 @@ local function undercover_pursuit_main( ... )
         -- Evade Box, Dividers
 		draw.NoTexture()
         surface.SetDrawColor(255, 255, 255, 255)
-		surface.DrawTexturedRectRotated(w * 0.5, bottomy + (h*0.013), w * 0.002, h * 0.03, 0)
+		surface.DrawTexturedRectRotated(UV_UI.AnchorC(w * 0.5), bottomy + (h*0.013), w * 0.002, h * 0.03, 0)
     else
         -- Lower Box
         -- Evade Box, Cooldown Meter
@@ -1644,9 +1654,9 @@ local function undercover_pursuit_main( ... )
                 DrawIcon(UVMaterials["EVADE_ICON_UC"], UV_UI.XScaled(w * 0.5), bottomy - (h*0.025), .05, Color(50, 214, 255, 125)) -- Icon
                 
                 surface.SetDrawColor(50, 214, 255, 50)
-                surface.DrawRect(w * 0.333, bottomy, w * 0.344, h * 0.04)
+                surface.DrawRect(UV_UI.AnchorC(w * 0.333), bottomy, w * 0.344, h * 0.04)
                 
-                draw.DrawText(UVString("uv.chase.cooldown"), "UVUndercoverWhiteFont", w * 0.5, bottomy - (h * 0.005), Color(255, 255, 255), TEXT_ALIGN_CENTER)
+                draw.DrawText(UVString("uv.chase.cooldown"), "UVUndercoverWhiteFont", UV_UI.AnchorC(w * 0.5), bottomy - (h * 0.005), Color(255, 255, 255), TEXT_ALIGN_CENTER)
             end
         else
             CooldownProgress = 0

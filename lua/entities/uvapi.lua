@@ -1,5 +1,3 @@
-AddCSLuaFile()
-
 local ENT = ENT
 local dvd = DecentVehicleDestination
 local TurnOnLights = dvd and dvd.CVars.TurnOnLights or nil
@@ -38,19 +36,75 @@ function ENT:GetMaxSteeringAngle()
 	end
 end
 
+local TRACE_FILTER_LIFETIME = 0.5
+
+local function isRemoved(part)
+	return isentity(part) and not IsValid(part)
+end
+
 function ENT:GetTraceFilter()
-	local filter = table.Add({self, self.v}, constraint.GetAllConstrainedEntities(self.v))
-	if self.v.IsScar then
-		table.Add(filter, self.v.Seats or {})
-		table.Add(filter, self.v.Wheels)
-		table.Add(filter, self.v.StabilizerProp)
-	elseif self.v.IsSimfphyscar then
-		table.Add(filter, self.v.VehicleData.filter)
-	else
-		table.Add(filter, self.v:GetChildren())
+	local cached = self._traceFilter
+	if cached and self._traceFilterVehicle == self.v and CurTime() < self._traceFilterExpires then
+		local intact = true
+
+		for i = 1, #cached do
+			if isRemoved(cached[i]) then intact = false break end
+		end
+
+		if intact then return cached end
 	end
-	
+
+	local parts = table.Add({self, self.v}, constraint.GetAllConstrainedEntities(self.v))
+	if self.v.IsScar then
+		table.Add(parts, self.v.Seats or {})
+		table.Add(parts, self.v.Wheels)
+		table.Add(parts, self.v.StabilizerProp)
+	elseif self.v.IsSimfphyscar then
+		table.Add(parts, self.v.VehicleData.filter)
+	else
+		table.Add(parts, self.v:GetChildren())
+	end
+
+	local filter = {}
+	for _, part in ipairs(parts) do
+		if not isRemoved(part) then filter[#filter + 1] = part end
+	end
+
+	self._traceFilter = filter
+	self._traceFilterVehicle = self.v
+	self._traceFilterExpires = CurTime() + TRACE_FILTER_LIFETIME
+
 	return filter
+end
+
+function ENT:HasPursuitTechHazardAhead(forward, distance)
+	if not IsValid(self.v) then return false end
+
+	local direction = Vector(forward.x, forward.y, 0)
+	if direction:LengthSqr() == 0 then return false end
+	direction:Normalize()
+
+	local vehiclePosition = self.v:GetPos()
+	local forwardRange = (self.v.length or 120) * 0.5 + 10 + distance
+	local lateralRange = 100
+
+	for _, hazard in ipairs(ents.FindInSphere(vehiclePosition, forwardRange + lateralRange)) do
+		local class = hazard:GetClass()
+		if class ~= "entity_uvspikestrip" and class ~= "entity_uvstunmine" then continue end
+
+		local offset = hazard:GetPos() - vehiclePosition
+		if math.abs(offset.z) > 80 then continue end
+
+		local aheadDistance = offset:Dot(direction)
+		if aheadDistance < 0 or aheadDistance > forwardRange then continue end
+
+		local lateralOffset = offset - direction * aheadDistance
+		if lateralOffset:Length2DSqr() <= lateralRange * lateralRange then
+			return true
+		end
+	end
+
+	return false
 end
 
 function ENT:GetRunningLights()
@@ -769,114 +823,114 @@ local PATH_REPATH_INTERVAL = 0.75
 local PATH_REPATH_STAGGER = 0.1
 local PATH_LEAD_MIN = 500
 local PATH_LEAD_MAX = 4000
+local PATH_LOOK_MIN = 350
+local PATH_LOOK_MAX = 1800
+local PATH_LOOK_SPEED = 1200
+local PATH_ARRIVE_DIST_SQ = 250000
+local PATH_LANE_WIDTH = 160
+local PATH_VISIBLE_FRACTION = 0.92
+local PATH_TURN_SOFT_DEG = 40
+local PATH_TURN_HARD_DEG = 80
+local PATH_TURN_MIN_SPEED = 220
+local PATH_TURN_MAX_SPEED = 2000
+local PATH_TURN_LOOK_DEFAULT = 2000
 
-local function bestForwardNeighbor( fromWp, fromId, heading )
-	local laneStart = fromWp.Target
-	local bestDot, bestTarget, bestWp, bestId = -1, nil, nil, nil
+local function roadBasis( dir )
+	local flat = Vector( dir.x, dir.y, 0 )
 
-	if fromWp.Neighbors then
-		for _, n in pairs( fromWp.Neighbors ) do
-			local wp = dvd.Waypoints[n]
+	if flat:LengthSqr() < 0.0001 then flat = Vector( dir ) end
+	if flat:LengthSqr() < 0.0001 then flat = Vector( 1, 0, 0 ) end
 
-			if wp then
-				local dir = ( wp.Target - laneStart ):GetNormalized()
-				local dot = dir:Dot( heading )
+	flat:Normalize()
+	local right = flat:Cross( vector_up )
 
-				if dot > bestDot then
-					bestDot = dot
-					bestTarget = wp.Target
-					bestWp = wp
-					bestId = n
-				end
-			end
-		end
-	end
+	if right:LengthSqr() < 0.0001 then right = Vector( 0, -1, 0 ) else right:Normalize() end
 
-	-- If we don't have forward neighbors, we're going the wrong way
-	-- unfortunately DV doesn't have backwards neighbors so we have to fetch 'em manually
-	-- (until we get our own specialized nav sys :D)
-
-	if bestDot < 0 and fromId then
-		for id, wp in pairs( dvd.Waypoints ) do
-			if wp.Neighbors and table.HasValue(wp.Neighbors, fromId) then
-				local dir = ( wp.Target - laneStart ):GetNormalized()
-				local dot = dir:Dot( heading )
-
-				if dot > bestDot then
-					bestDot = dot
-					bestTarget = wp.Target
-					bestWp = wp
-					bestId = id
-				end
-			end
-		end
-	end
-
-	return bestDot, bestTarget, bestWp, bestId
+	return flat, right
 end
 
 function ENT:GetRandomSearchWaypoint()
-	if dvd and next( dvd.Waypoints or {} ) ~= nil then
-		local selectedWaypoint = dvd.Waypoints[ math.random( #dvd.Waypoints ) ] if not selectedWaypoint then return nil end
-		return selectedWaypoint.Target
-	end
+	if not dvd or next( dvd.Waypoints or {} ) == nil then return end
+
+	local selectedWaypoint = dvd.Waypoints[math.random( #dvd.Waypoints )]
+	if not selectedWaypoint then return end
+
+	return selectedWaypoint.Target
 end
 
 function ENT:GetSuspectLeadPathTarget( enemy )
-	if not IsValid( enemy ) then return nil end
+	if not IsValid( enemy ) then return end
 
 	local suspectPos = enemy:WorldSpaceCenter()
 	local vel = enemy:GetVelocity()
 	local speed = vel:Length()
-	local suspectDir
+	local suspectDir = vector_forward
 
 	if speed > 50 then
 		suspectDir = vel:GetNormalized()
-	else
-		suspectDir = IsValid( self.v ) and ( suspectPos - self.v:WorldSpaceCenter() ):GetNormalized() or vector_forward
+	elseif IsValid( self.v ) then
+		suspectDir = ( suspectPos - self.v:WorldSpaceCenter() ):GetNormalized()
 	end
 
-	local leadDist = speed > 50 and math.Clamp( speed * math.Clamp( speed / 800, 1, 4 ), PATH_LEAD_MIN, PATH_LEAD_MAX ) or PATH_LEAD_MIN
+	local leadDist = PATH_LEAD_MIN
+	if speed > 50 then
+		leadDist = math.Clamp( speed * math.Clamp( speed / 800, 1, 4 ), PATH_LEAD_MIN, PATH_LEAD_MAX )
+	end
+
+	if UVRoad_HasNetwork() and IsValid( self.v ) then
+		local unitPos = self.v:WorldSpaceCenter()
+		local flatSuspect = Vector( suspectDir.x, suspectDir.y, 0 )
+		local forward = self:GetVehicleDriveForward()
+		local flatForward = Vector( forward.x, forward.y, 0 )
+
+		if flatSuspect:LengthSqr() > 0.0001 then flatSuspect:Normalize() end
+		if flatForward:LengthSqr() > 0.0001 then flatForward:Normalize() else flatForward = nil end
+
+		local roadLead = UVRoad_LeadOnNetwork( suspectPos, suspectDir, leadDist, self.v )
+
+		-- A hairpin folds the suspect's heading back toward the unit. Following that
+		-- heading from far away builds a path that starts behind the unit, so it turns
+		-- around instead of driving through the turn.
+		if flatForward and flatForward:Dot( flatSuspect ) < -0.2 then
+			local ahead = UVRoad_LeadOnNetwork( unitPos, flatForward, math.max( leadDist, 1800 ), self.v )
+			local unitToSuspect = unitPos:DistToSqr( suspectPos )
+
+			if ahead and ahead:DistToSqr( suspectPos ) < unitToSuspect * 0.9 then
+				if not roadLead or ( roadLead - unitPos ):Dot( flatForward ) < 200 then
+					return ahead
+				end
+			end
+		end
+
+		if roadLead then return roadLead end
+	end
+
 	local leadPos = suspectPos + suspectDir * leadDist
+	local mask = InfMap and MASK_ALL or MASK_NPCWORLDSTATIC
+	local tr = util.TraceLine( {
+		start = suspectPos + ( vector_up * 24 ),
+		endpos = leadPos + ( vector_up * 24 ),
+		mask = mask,
+		filter = { self, self.v, enemy },
+	} )
 
-	if not dvd or next( dvd.Waypoints or {} ) == nil or InfMap then
-		return leadPos
+	if tr.Hit and not tr.HitSky then
+		local span = leadPos - suspectPos
+		local spanLen = span:Length()
+
+		if spanLen > 1 then
+			leadPos = suspectPos + span:GetNormalized() * math.max( tr.Fraction * spanLen - 120, 0 )
+		end
 	end
 
-	local wp, wpId = dvd.GetNearestWaypoint( suspectPos )
-
-	if not wp then
-		local wpAtLead = dvd.GetNearestWaypoint( leadPos )
-		return wpAtLead and wpAtLead.Target or leadPos
-	end
-
-	local currentWp, currentId = wp, wpId
-	local distFromSuspect = 0
-	local targetPos = wp.Target
-
-	for _ = 1, 12 do
-		local dot, nextTarget, nextWp, nextId = bestForwardNeighbor( currentWp, currentId, suspectDir )
-		if not nextTarget or dot < 0.1 then break end
-
-		distFromSuspect = distFromSuspect + ( nextTarget - currentWp.Target ):Length()
-		targetPos = nextTarget
-		currentWp = nextWp or currentWp
-		currentId = nextId or currentId
-
-		if distFromSuspect >= leadDist then break end
-	end
-
-	return targetPos
+	return leadPos
 end
 
-function ENT:ResolvePathfindTarget(enemy)
+function ENT:ResolvePathfindTarget( enemy )
 	enemy = enemy or self.e
-	if not IsValid( enemy ) then return nil end
+	if not IsValid( enemy ) then return end
 
-	if UV_IsInCooldown( enemy ) then
-		return self:GetRandomSearchWaypoint() or enemy:WorldSpaceCenter()
-	end
-
+	if UV_IsInCooldown( enemy ) then return self:GetRandomSearchWaypoint() or enemy:WorldSpaceCenter() end
 	return self:GetSuspectLeadPathTarget( enemy )
 end
 
@@ -884,178 +938,782 @@ function ENT:InvalidateNavigationPath()
 	self.tableroutetoenemy = {}
 	self.PathGoal = nil
 	self.PathMode = nil
+	self.PathCurvature = nil
+	self.PathRoadWidths = nil
+	self.PathRoadNodeIDs = nil
+	self.PathRoadChunkKey = nil
+	self._roadProjIndex = nil
+	self._roadProjAlong = nil
 end
 
 function ENT:RecordNavigationPath( goalPos )
 	if isvector( goalPos ) then self.PathGoal = Vector( goalPos ) end
-
 	self.PathFoundTime = CurTime()
 end
 
-function ENT:SelectDVPathWaypoint( waypoints, unitpos, forward )
-	if not waypoints or #waypoints == 0 then return nil end
-
-	local maxLookahead = math.min( #waypoints, 5 )
-	local minDot = 0.35
-
-	local traceOrigin = unitpos + vector_up * 20
-	local traceFilter = self:GetTraceFilter() or {self, self.v}
-	local traceMask = InfMap and MASK_ALL or MASK_NPCWORLDSTATIC
-
-	for i = maxLookahead, 1, -1 do
-		local waypoint = waypoints[i]
-		local toWaypoint = waypoint - unitpos
-
-		local distSqr = toWaypoint:LengthSqr()
-		if distSqr < 0.01 then continue end
-
-		local forwardDot = toWaypoint:GetNormalized():Dot(forward)
-		if forwardDot < minDot then continue end
-
-		if i == 1 then return waypoint end
-
-		local tr = util.TraceLine({
-			start = traceOrigin,
-			endpos = waypoint + vector_up * 50,
-			mask = traceMask,
-			filter = traceFilter,
-		})
-
-		if tr.Fraction >= 0.92 then
-			return waypoint
-		end
-	end
-
-	return waypoints[1]
-end
-
 function ENT:GetVehicleDriveForward()
-	if not IsValid(self.v) then return vector_forward end
-
-	if self.v.IsSimfphyscar then
-		return self.v:LocalToWorldAngles(self.v.VehicleData.LocalAngForward):Forward()
-	end
+	if not IsValid( self.v ) then return vector_forward end
+	if self.v.IsSimfphyscar then return self.v:LocalToWorldAngles( self.v.VehicleData.LocalAngForward ):Forward() end
 
 	return self.v:GetForward()
 end
 
 function ENT:GetDriveOnPathFallback( unitpos, forward )
-	return IsValid(self.e) and self.e:WorldSpaceCenter() or unitpos + (forward * 100)
-end
+	if UVRoad_HasNetwork() and IsValid( self.e ) and IsValid( self.v ) then
+		local toSuspect = self.e:WorldSpaceCenter() - unitpos
 
-function ENT:PrunePathWaypoints( waypoints, unitpos, forward, drawDebug )
-	local reachThreshold = 250000
-	local passedThreshold = 16000000
-
-	for i = #waypoints, 1, -1 do
-		local waypoint = waypoints[i]
-		local toWaypoint = waypoint - unitpos
-		local distSqr = toWaypoint:LengthSqr()
-
-		if drawDebug then
-			debugoverlay.Box(waypoint, Vector(-10, -10, 0), Vector(10, 10, 50), 0.1, Color(0, 255, 0))
-		end
-
-		if distSqr < reachThreshold then
-			table.remove(waypoints, i)
-		else
-			local forwardDot = toWaypoint:GetNormalized():Dot(forward)
-
-			if forwardDot < -0.3 and distSqr > 62500 then
-				table.remove(waypoints, i)
-			elseif distSqr > passedThreshold and forwardDot < 0 then
-				table.remove(waypoints, i)
-			end
+		if toSuspect:Dot( forward ) < 0 then
+			local roadAhead = UVRoad_LeadOnNetwork( unitpos, forward, PATH_LEAD_MIN, self.v )
+			if roadAhead then return roadAhead end
 		end
 	end
+
+	return IsValid( self.e ) and self.e:WorldSpaceCenter() or unitpos + ( forward * 100 )
 end
 
-function ENT:OffsetPathWaypointForUnits( nextWaypoint, unitpos, forward )
-	local velocitySqr = self.v:GetVelocity():LengthSqr()
-	local aheadMaxDistSq = 500000
-	local onWaypointRadiusSq = 40000
-	local forwardDotMin = 0.2
+function ENT:ProjectOntoPath( waypoints, unitpos, hintIndex, useFacing )
+	local count = #waypoints
+	if count == 0 then return end
 
-	for veh, _ in pairs(UVUnitVehicles) do
-		if veh ~= self.v and IsValid(veh) then
-			local otherPos = veh:WorldSpaceCenter()
-			local toOther = otherPos - unitpos
-			local distSq = toOther:LengthSqr()
-			local fwdDot = toOther:GetNormalized():Dot(forward)
-			local distToWpSq = (otherPos - nextWaypoint):LengthSqr()
+	if count == 1 then
+		local flat, right = roadBasis( waypoints[1] - unitpos )
 
-			if ((fwdDot > forwardDotMin and distSq < aheadMaxDistSq) or (distToWpSq < onWaypointRadiusSq)) and velocitySqr > veh:GetVelocity():LengthSqr() then
-				local right = forward:Cross(vector_up)
-				if right:LengthSqr() > 0.01 then
-					right:Normalize()
-					local offsetAmount = 5
-					if self.__entIndex % 2 == 0 then
-						return nextWaypoint + right * offsetAmount
-					end
-					return nextWaypoint - right * offsetAmount
+		return {
+			closest = waypoints[1],
+			lateral = 0,
+			right = right,
+			dir = flat,
+			index = 1,
+			along = 0,
+			single = true,
+		}
+	end
+
+	local flatForward
+
+	if useFacing and self.GetVehicleDriveForward then
+		local forward = self:GetVehicleDriveForward()
+		flatForward = Vector( forward.x, forward.y, 0 ) if flatForward:LengthSqr() < 0.0001 then flatForward = nil else flatForward:Normalize() end
+	end
+
+	local function consider( i, bestScore, best )
+		local a = waypoints[i]
+		local b = waypoints[i + 1]
+		local ab = b - a
+		local lenSq = ab:LengthSqr() if lenSq < 1 then return bestScore, best end
+
+		local len = math.sqrt( lenSq )
+		local t = math.Clamp( ( unitpos - a ):Dot( ab ) / lenSq, 0, 1 )
+		local closest = a + ab * t
+		local delta = unitpos - closest
+		local distSq = delta:LengthSqr()
+		local penalty = 0
+
+		if flatForward then
+			local seg = Vector( ab.x, ab.y, 0 )
+
+			if seg:LengthSqr() > 0.0001 then
+				seg:Normalize()
+				local align = flatForward:Dot( seg ) if align < 0 then penalty = penalty + ( -align ) * 450000 end
+			end
+		end
+
+		if hintIndex then
+			local jump = i - hintIndex
+			if jump < -1 then penalty = penalty + ( -jump ) * 250000 end
+			if jump > 8 then penalty = penalty + ( jump - 8 ) * 120000 end
+		end
+
+		local score = distSq + penalty
+		if score >= bestScore then return bestScore, best end
+
+		local flat, right = roadBasis( ab )
+
+		return score, {
+			closest = closest,
+			lateral = delta:Dot( right ),
+			right = right,
+			dir = flat,
+			index = i,
+			along = t * len,
+			single = false,
+		}
+	end
+
+	local bestScore = math.huge
+	local best
+	local fromIndex, toIndex = 1, count - 1
+
+	if hintIndex then
+		fromIndex = math.max( 1, hintIndex - 1 )
+		toIndex = math.min( count - 1, hintIndex + 8 )
+	end
+
+	for i = fromIndex, toIndex do
+		bestScore, best = consider( i, bestScore, best )
+	end
+
+	if hintIndex and ( not best or bestScore > 360000 ) then
+		hintIndex = nil
+		bestScore = math.huge
+		best = nil
+
+		for i = 1, count - 1 do
+			bestScore, best = consider( i, bestScore, best )
+		end
+	end
+
+	return best
+end
+
+function ENT:WalkPath( waypoints, startIndex, startAlong, distance )
+	local count = #waypoints
+	local i, along, remaining = startIndex, startAlong, distance
+
+	while i < count do
+		local a = waypoints[i]
+		local b = waypoints[i + 1]
+		if not b then break end
+
+		local segment = b - a
+		local segLen = segment:Length()
+
+		if segLen < 1 then
+			i, along = i + 1, 0
+			continue
+		end
+
+		local left = segLen - along
+
+		if remaining <= left then
+			local dir = segment / segLen
+			local flat, right = roadBasis( dir )
+			return a + dir * ( along + remaining ), right, flat
+		end
+
+		remaining = remaining - left
+		i, along = i + 1, 0
+	end
+
+	local last = waypoints[count]
+	local prev = waypoints[count - 1] or last
+	local flat, right = roadBasis( last - prev )
+
+	return last, right, flat
+end
+
+function ENT:PathRemainingLength( waypoints, startIndex, startAlong )
+	local count = #waypoints
+	if startIndex >= count then return 0 end
+
+	local nextPoint = waypoints[startIndex + 1]
+	if not nextPoint then return 0 end
+
+	local remain = math.max( waypoints[startIndex]:Distance( nextPoint ) - startAlong, 0 )
+
+	for i = startIndex + 1, count - 1 do
+		remain = remain + waypoints[i]:Distance( waypoints[i + 1] )
+	end
+
+	return remain
+end
+
+function ENT:AnalyzePathCurvature( waypoints, proj, lookDist )
+	local empty = {
+		maxAngle = 0,
+		sharpness = 0,
+		distance = math.huge,
+		recommendedSpeed = PATH_TURN_MAX_SPEED,
+		recommendedSpeedSqr = PATH_TURN_MAX_SPEED^2,
+		turnPos = nil,
+	}
+
+	if not waypoints or not proj or proj.single or #waypoints < 3 then return empty end
+	lookDist = lookDist or PATH_TURN_LOOK_DEFAULT if lookDist <= 0 then return empty end
+
+	local count = #waypoints
+	local pathDist = 0
+
+	if proj.index < count then
+		pathDist = math.max( waypoints[proj.index]:Distance( waypoints[proj.index + 1] ) - proj.along, 0 )
+	end
+
+	local soft, hard = PATH_TURN_SOFT_DEG, PATH_TURN_HARD_DEG
+	local bestScore, bestAngle, bestDist, bestPos, bestSharp = 0, 0, math.huge, nil, 0
+	local inChain, chainAngle, chainSign, chainStartDist, chainLen, chainPos = false, 0, 0, 0, 0
+
+	local function closeChain()
+		if not inChain then return end inChain = false
+
+		local urgency = 1 - math.Clamp( chainStartDist / lookDist, 0, 1 )
+		local angleSharpness = math.Clamp( ( chainAngle - soft ) / math.max( hard - soft, 1 ), 0, 1 )
+		local radius = chainLen > 32 and ( chainLen / math.rad( math.max( chainAngle, 1 ) ) ) or 180
+		local radiusSharpness = math.Clamp( ( 1600 - radius ) / 1400, 0, 1 )
+		local sharp = angleSharpness * ( 0.4 + 0.6 * radiusSharpness )
+		local score = sharp * ( 0.35 + 0.65 * urgency )
+
+		if score > bestScore then
+			bestScore = score
+			bestAngle = chainAngle
+			bestDist = chainStartDist
+			bestPos = chainPos
+			bestSharp = sharp
+		end
+
+		chainAngle, chainSign, chainLen = 0, 0, 0
+	end
+
+	for vertex = proj.index + 1, count - 1 do
+		local limit = inChain and ( lookDist + 1800 ) or lookDist if pathDist > limit then break end
+
+		local prev = waypoints[vertex - 1]
+		local curr = waypoints[vertex]
+		local nxt = waypoints[vertex + 1]
+		local flatIn = Vector( curr.x - prev.x, curr.y - prev.y, 0 )
+		local flatOut = Vector( nxt.x - curr.x, nxt.y - curr.y, 0 )
+		local segLen = curr:Distance( nxt )
+
+		if flatIn:LengthSqr() < 1 or flatOut:LengthSqr() < 1 then
+			pathDist = pathDist + segLen
+			continue
+		end
+
+		flatIn:Normalize()
+		flatOut:Normalize()
+
+		local signed = math.deg( math.atan2( flatIn.x * flatOut.y - flatIn.y * flatOut.x, flatIn:Dot( flatOut ) ) )
+		local angle = math.abs( signed )
+		local sign = signed >= 0 and 1 or -1
+
+		if not inChain then
+			if angle >= 4 then
+				inChain = true
+				chainSign = sign
+				chainAngle = angle
+				chainStartDist = pathDist
+				chainLen = segLen
+				chainPos = curr
+			end
+		elseif sign ~= chainSign and angle >= 8 then
+			closeChain()
+
+			if angle >= 4 and pathDist <= lookDist then
+				inChain = true
+				chainSign = sign
+				chainAngle = angle
+				chainStartDist = pathDist
+				chainLen = segLen
+				chainPos = curr
+			end
+		elseif angle < 3 and segLen > 450 then
+			closeChain()
+		elseif angle >= 3 then
+			chainAngle = chainAngle + angle
+			chainLen = chainLen + segLen
+		end
+
+		pathDist = pathDist + segLen
+	end
+
+	closeChain()
+
+	local sharpness = bestSharp
+	local proximity = bestDist < math.huge and ( 1 - math.Clamp( bestDist / lookDist, 0, 1 ) ) or 0
+	local aggressiveness = 1
+	local aggrCvar = GetConVar( "unitvehicle_pathturnaggressiveness" )
+	if aggrCvar then aggressiveness = math.Clamp( aggrCvar:GetFloat(), 0, 2 ) end
+
+	local brakeFactor = math.Clamp( sharpness * proximity * aggressiveness, 0, 1 )
+	local recommended = Lerp( brakeFactor, PATH_TURN_MAX_SPEED, PATH_TURN_MIN_SPEED )
+
+	if bestPos and UVDebugDraw() then
+		debugoverlay.Box( bestPos, Vector( -12, -12, 0 ), Vector( 12, 12, 60 ), 0.15, Color( 255, 180, 0 ) )
+		debugoverlay.Text( bestPos + ( vector_up * 70 ), string.format( "turn %.0f° @ %.0f", bestAngle, bestDist ), 0.15 )
+	end
+
+	return {
+		maxAngle = bestAngle,
+		sharpness = sharpness,
+		distance = bestDist,
+		recommendedSpeed = recommended,
+		recommendedSpeedSqr = recommended^2,
+		turnPos = bestPos,
+		brakeFactor = brakeFactor,
+	}
+end
+
+function ENT:UpdatePathCurvature( waypoints, proj )
+	local lookDist = PATH_TURN_LOOK_DEFAULT
+	local lookCvar = GetConVar( "unitvehicle_pathturnlookahead" )
+	if lookCvar then lookDist = math.max( lookCvar:GetFloat(), 0 ) end
+
+	self.PathCurvature = self:AnalyzePathCurvature( waypoints, proj, lookDist ) return self.PathCurvature
+end
+
+function ENT:GetPathCurvature()
+	return self.PathCurvature
+end
+
+function ENT:ApplyPathCurvatureSpeed( throttle, selfvelocity )
+	local enabled = GetConVar( "unitvehicle_pathturnbraking" )
+	if enabled and not enabled:GetBool() then return throttle end
+
+	local curve = self.PathCurvature
+	if not curve or not curve.recommendedSpeedSqr then return throttle end
+	if not selfvelocity or curve.sharpness <= 0 then return throttle end
+
+	local limit = curve.recommendedSpeedSqr
+	if selfvelocity <= limit then return throttle end
+
+	local over = selfvelocity / limit
+
+	if over >= 1.35 then return -1 end
+	if over >= 1.1 then return math.min( throttle, 0 ) end return math.min( throttle, 0.35 )
+end
+
+function ENT:GetSuspectMatchSpeed( throttle, straightToEnemy, eedistSqr, ahead, selfvelocity, enemyvelocity, unitAlong, enemyAlong )
+	local isActiveState 	= self.stuck or self.ramming or self.v.roadblocking
+	local isTooClose 		= not eedistSqr or eedistSqr < 1
+	local curTime 			= CurTime()
+
+	if isActiveState or isTooClose then
+		self._matchBraking = false return throttle
+	end
+
+	local dist 			= math.sqrt( eedistSqr )
+	local selfSpeed 	= math.sqrt( selfvelocity )
+	local enemySpeed 	= math.sqrt( enemyvelocity )
+	local closing 		= unitAlong - enemyAlong
+
+	--
+
+	if dist < 64 then
+		if closing > 120 and selfSpeed > enemySpeed + 80 then
+			self.moving = curTime return math.min( throttle, 0 )
+		end
+
+		self._matchBraking = false return throttle
+	end
+
+	local lateralSqr 	= math.max( eedistSqr - ( ahead^2 ), 0 )
+	local passingFast 	= self.driveinfront and enemySpeed > 550
+
+	if ahead < 160 and dist < 1400 and lateralSqr < 160000 and enemySpeed < 1000 and selfSpeed > enemySpeed + 320 and selfSpeed > 450 and not passingFast then
+		self._matchBraking 	= true
+		self.moving 		= curTime
+		return math.min( throttle, selfSpeed > 700 and -1 or 0 )
+	end
+
+	--
+
+	local isOutOfView 		= not straightToEnemy and dist > 2000
+	local isFurtherAhead 	= ahead < 0 and dist > 500
+	local isClosingFast 	= enemyAlong < -200 and enemySpeed > 500 and selfSpeed < enemySpeed + 450 and dist > 280
+	local isSlowingDown 	= selfSpeed < 260
+	local isSlowingDownFast = ahead > 0 and dist < 1100 and closing > 50 and selfSpeed > enemySpeed + 60
+
+	if isOutOfView or isFurtherAhead or isClosingFast then
+		self._matchBraking = false return throttle
+	end
+
+	if isSlowingDown then
+		if isSlowingDownFast then
+			self.moving = curTime return math.min( throttle, 0 )
+		end
+
+		self._matchBraking = false return throttle
+	end
+
+	local arrival = 220
+	local decel = 180
+
+	if UVCalm or enemySpeed < 320 then
+		arrival 	= 140
+		decel 		= 145
+	elseif self.driveinfront and enemySpeed > 450 then
+		arrival 	= dist > 850 and 680 or 300
+		decel	 	= 210
+	elseif self.aggressive and enemySpeed > 420 then
+		arrival 	= 380
+		decel 		= 220
+	end
+
+	--
+
+	local bleed 			= closing - arrival
+	local buffer 			= 320 + math.min( enemySpeed * 0.22, 380 )
+	local brakeDist 		= bleed > 0 and ( bleed^2 ) / ( 2 * decel ) or 0
+	local startDist 		= brakeDist + buffer
+	local isMatchBraking 	= bleed > 80 and dist <= startDist and ( ahead > -40 or dist < 800 )
+
+	if self._matchBraking then if bleed < 35 or closing < 50 or dist > startDist * 1.25 then self._matchBraking = false end
+	elseif isMatchBraking then self._matchBraking = true end
+
+	if self._matchBraking then
+		self.moving = curTime return math.min( throttle, -1 )
+	end
+
+	if bleed > 50 and dist < startDist * 1.4 and ahead > 0 then return math.min( throttle, 0.35 ) end
+
+	return throttle
+end
+
+function ENT:ClampLookaheadToVisible( waypoints, unitpos, proj, desired )
+	local filter = self:GetTraceFilter() or { self, self.v }
+	local mask = InfMap and MASK_ALL or MASK_NPCWORLDSTATIC
+	local origin = unitpos + ( vector_up * 20 )
+
+	local function pointAt( dist ) return self:WalkPath( waypoints, proj.index, proj.along, dist ) end
+
+	local function visible( point )
+		return util.TraceLine( {
+			start = origin,
+			endpos = point + ( vector_up * 50 ),
+			mask = mask,
+			filter = filter,
+		} ).Fraction >= PATH_VISIBLE_FRACTION
+	end
+
+	local far, farRight, farDir = pointAt( desired )
+	if visible( far ) then return far, farRight, farDir end
+
+	local step = math.max( desired / 8, 100 )
+	local dist = 0
+	local best, bestRight, bestDir = pointAt( 0 )
+
+	while dist < desired do
+		local nextDist = math.min( dist + step, desired )
+		local point, right, dir = pointAt( nextDist )
+		if not visible( point ) then break end
+
+		dist = nextDist
+		best, bestRight, bestDir = point, right, dir
+	end
+
+	if dist < 1 then
+		local lo, hi = 0, math.min( step, desired )
+		local found, foundRight, foundDir
+
+		for _ = 1, 5 do
+			local mid = ( lo + hi ) * 0.5
+			local point, right, dir = pointAt( mid )
+
+			if mid > 50 and visible( point ) then
+				lo = mid
+				found, foundRight, foundDir = point, right, dir
+			else
+				hi = mid
+			end
+		end
+
+		if found then return found, foundRight, foundDir end
+		return pointAt( math.min( PATH_LOOK_MIN, desired ) )
+	end
+
+	return best, bestRight, bestDir
+end
+
+local routeX, routeY, routeZ = {}, {}, {}
+
+local function loadRoute( waypoints )
+	local count = #waypoints
+
+	for i = 1, count do
+		routeX[i], routeY[i], routeZ[i] = waypoints[i]:Unpack()
+	end
+
+	return count
+end
+
+local function closestSegment( fromIndex, toIndex, x, y, z )
+	local bestScore, bestIndex, bestT = math.huge
+
+	for i = fromIndex, toIndex do
+		local ax, ay, az = routeX[i], routeY[i], routeZ[i]
+		local abx, aby, abz = routeX[i + 1] - ax, routeY[i + 1] - ay, routeZ[i + 1] - az
+		local lenSq = abx * abx + aby * aby + abz * abz
+
+		if lenSq >= 1 then
+			local t = math.Clamp( ( ( x - ax ) * abx + ( y - ay ) * aby + ( z - az ) * abz ) / lenSq, 0, 1 )
+			local dx, dy, dz = x - ( ax + abx * t ), y - ( ay + aby * t ), z - ( az + abz * t )
+			local score = dx * dx + dy * dy + dz * dz
+
+			if score < bestScore then bestScore, bestIndex, bestT = score, i, t end
+		end
+	end
+
+	return bestScore, bestIndex, bestT
+end
+
+local function projectOntoRoute( count, x, y, z, hintIndex )
+	local score, index, t = closestSegment( math.max( 1, hintIndex - 1 ), math.min( count - 1, hintIndex + 8 ), x, y, z )
+	if not index or score > 360000 then score, index, t = closestSegment( 1, count - 1, x, y, z ) end
+	if not index then return end
+
+	local ax, ay, az = routeX[index], routeY[index], routeZ[index]
+	local abx, aby, abz = routeX[index + 1] - ax, routeY[index + 1] - ay, routeZ[index + 1] - az
+	local dx, dy = x - ( ax + abx * t ), y - ( ay + aby * t )
+	local flatSqr = abx * abx + aby * aby
+	local lateral = flatSqr < 0.0001 and -dy or ( dx * aby - dy * abx ) / math.sqrt( flatSqr )
+
+	return index, t * math.sqrt( flatSqr + abz * abz ), lateral
+end
+
+function ENT:ChordLeavesRoad( count, from, to, leftLimit, rightLimit )
+	local fromX, fromY, fromZ = from:Unpack()
+	local toX, toY, toZ = to:Unpack()
+
+	for s = 1, 5 do
+		local f = s / 6
+		local index, along, lateral = projectOntoRoute( count,
+			fromX + ( toX - fromX ) * f, fromY + ( toY - fromY ) * f, fromZ + ( toZ - fromZ ) * f, self._roadProjIndex )
+
+		if index then
+			local sampleLeft, sampleRight = leftLimit, rightLimit
+
+			if self.PathMode == "road" then
+				local width = self:GetPathWidth( index, along ) if width then
+					local half = math.max( width * 0.5 - 70, 24 )
+					sampleLeft, sampleRight = half, half
 				end
-				break
+			end
+
+			if sampleLeft and ( lateral > sampleRight or -lateral > sampleLeft ) then return true end
+		end
+	end
+
+	return false
+end
+
+function ENT:LimitLookaheadToRoad( waypoints, proj, desired, unitpos )
+	local minLook = 140 if desired <= minLook then return desired end
+
+	self._roadProjIndex = proj.index
+	self._roadProjAlong = proj.along
+
+	local leftLimit, rightLimit
+
+	if self.PathMode ~= "road" then
+		leftLimit, rightLimit = self:GetRoadCorridor( proj.closest )
+
+		if leftLimit then
+			leftLimit = math.max( leftLimit - 70, 24 )
+			rightLimit = math.max( rightLimit - 70, 24 )
+		end
+	end
+
+	local count = loadRoute( waypoints )
+
+	local function leaves( dist )
+		local point = self:WalkPath( waypoints, proj.index, proj.along, dist )
+		return self:ChordLeavesRoad( count, unitpos, point, leftLimit, rightLimit )
+	end
+
+	if not leaves( desired ) then return desired end
+
+	local lo, hi = minLook, desired
+
+	for _ = 1, 6 do
+		local mid = ( lo + hi ) * 0.5
+		if leaves( mid ) then hi = mid else lo = mid end
+	end
+
+	return lo
+end
+
+function ENT:GetPathWidth( index, along )
+	local widths = self.PathRoadWidths if not widths then return end
+	local width = tonumber( widths[index] or widths[1] ) if not width then return end
+
+	local nextWidth = tonumber( widths[index + 1] ) or width
+	local waypoints = self.tableroutetoenemy
+	
+	local a = waypoints and waypoints[index]
+	local b = waypoints and waypoints[index + 1]
+	local t = 0
+
+	if a and b then
+		local segLen = a:Distance( b )
+		if segLen > 1 then t = math.Clamp( ( along or 0 ) / segLen, 0, 1 ) end
+	end
+
+	return width + ( nextWidth - width ) * t
+end
+
+function ENT:GetRoadCorridor( origin )
+	local width
+
+	if self.PathMode == "road" then width = self:GetPathWidth( self._roadProjIndex or 1, self._roadProjAlong or 0 ) end
+	if not width and UVRoad_HasNetwork() and isvector( origin ) then
+		width = UVRoad_WidthAt( origin, self.v )
+	end if not width then return end
+
+	local half = width * 0.5 return half, half
+end
+
+function ENT:GetRoadSteerTarget( waypoints, unitpos, forward )
+	local proj = self:ProjectOntoPath( waypoints, unitpos, self._roadProjIndex, true )
+	if not proj then
+		self.PathCurvature = nil
+		return self:GetDriveOnPathFallback( unitpos, forward )
+	end
+
+	if GetConVar("unitvehicle_pathturnbraking"):GetBool() then
+		self:UpdatePathCurvature( waypoints, proj )
+	end
+
+	local center = proj.closest
+	local right = proj.right
+	local lateral = 0
+
+	if not proj.single then
+		local flatForward = Vector( forward.x, forward.y, 0 )
+		if flatForward:LengthSqr() < 0.0001 then flatForward = Vector( proj.dir ) else flatForward:Normalize() end
+
+		local align = math.Clamp( flatForward:Dot( proj.dir ), 0, 1 )
+		local speed = IsValid( self.v ) and self.v:GetVelocity():Length() or 0
+		local look = PATH_LOOK_MIN + ( PATH_LOOK_MAX - PATH_LOOK_MIN ) * math.Clamp( speed / PATH_LOOK_SPEED, 0, 1 ) * align
+		look = self:LimitLookaheadToRoad( waypoints, proj, look, unitpos )
+
+		center, right = self:ClampLookaheadToVisible( waypoints, unitpos, proj, look )
+
+		local remain = self:PathRemainingLength( waypoints, proj.index, proj.along )
+		self._roadProjIndex = proj.index
+		self._roadProjAlong = proj.along
+
+		local leftLimit, rightLimit = self:GetRoadCorridor( proj.closest )
+
+		if leftLimit and self.PathMode == "road" then
+			lateral = proj.lateral
+
+			local span = leftLimit + rightLimit
+			local lanes = math.max( math.floor( span / PATH_LANE_WIDTH ), 1 )
+			local lane = self:EntIndex() % lanes
+			local laneCenter = -leftLimit + ( lane + 0.5 ) * ( span / lanes )
+
+			lateral = Lerp( math.Clamp( FrameTime() * 2, 0, 1 ), lateral, laneCenter )
+
+			if UVDebugDraw() then
+				debugoverlay.Line( proj.closest - proj.right * leftLimit, proj.closest + proj.right * rightLimit, 0.1, Color( 255, 200, 0 ), true )
+			end
+		end
+
+		if leftLimit then lateral = math.Clamp( lateral, -leftLimit, rightLimit ) end
+		if look > 0 then lateral = lateral * math.Clamp( remain / look, 0, 1 ) end
+	end
+
+	local target = center + right * lateral
+
+	if UVDebugDraw() then
+		debugoverlay.Box( proj.closest, Vector( -8, -8, 0 ), Vector( 8, 8, 40 ), 0.1, Color( 0, 180, 255 ) )
+		debugoverlay.Line( proj.closest, center, 0.1, Color( 0, 180, 255 ), true )
+		debugoverlay.Line( center, target, 0.1, Color( 0, 180, 255 ), true )
+		debugoverlay.Line( unitpos, target, 1, Color( 255, 0, 0 ), true )
+		debugoverlay.Box( target, Vector( -10, -10, 0 ), Vector( 10, 10, 50 ), 0.1, Color( 255, 0, 0 ) )
+	end
+
+	return target
+end
+
+function ENT:PrunePathWaypoints( waypoints, unitpos, _forward, drawDebug )
+	local count = #waypoints if count == 0 then return end
+
+	if drawDebug then
+		for i = 1, count do
+			debugoverlay.Box( waypoints[i], Vector( -10, -10, 0 ), Vector( 10, 10, 50 ), 0.1, Color( 0, 255, 0 ) )
+			if waypoints[i + 1] then
+				debugoverlay.Line( waypoints[i], waypoints[i + 1], 0.1, Color( 0, 255, 0 ), true )
 			end
 		end
 	end
 
-	return nextWaypoint
+	local keep = 1
+
+	while keep < count do
+		local waypoint = waypoints[keep]
+		local nextWaypoint = waypoints[keep + 1]
+		local segment = nextWaypoint - waypoint
+
+		if segment:LengthSqr() < 1 then
+			keep = keep + 1
+		elseif ( unitpos - waypoint ):Dot( segment ) > 0 then
+			keep = keep + 1
+		else
+			break
+		end
+	end
+
+	if keep == count and waypoints[count]:DistToSqr( unitpos ) < PATH_ARRIVE_DIST_SQ then keep = count + 1 end
+	if keep <= 1 then return end
+
+	local dest = 1
+
+	for i = keep, count do
+		waypoints[dest] = waypoints[i]
+		dest = dest + 1
+	end
+
+	for i = dest, count do
+		waypoints[i] = nil
+	end
+
+	local function shiftParallel( arr )
+		if not arr then return end
+
+		local slot = 1
+
+		for i = keep, count do
+			arr[slot] = arr[i]
+			slot = slot + 1
+		end
+
+		for i = slot, count do
+			arr[i] = nil
+		end
+	end
+
+	shiftParallel( self.PathRoadWidths )
+	shiftParallel( self.PathRoadNodeIDs )
 end
 
 function ENT:DriveOnPath()
-	if self.PathMode == "navmesh" then
-		return self:DriveOnPathNavMesh()
-	end
 	return self:DriveOnPathDV()
 end
 
-function ENT:DriveOnPathDV()
-	local unitpos = self.v:WorldSpaceCenter()
-	local forward = self:GetVehicleDriveForward()
-	local waypoints = self.tableroutetoenemy
+function ENT:RefreshRoadPathSpace()
+	if self.PathMode ~= "road" or not InfMap or not IsValid( self.v ) then return end
 
-	if not waypoints or next(waypoints) == nil then
-		return self:GetDriveOnPathFallback( unitpos, forward )
-	end
+	local chunk = self.v.CHUNK_OFFSET
+	local key = chunk and ( chunk.x .. "|" .. chunk.y .. "|" .. chunk.z ) or ""
 
-	self:PrunePathWaypoints( waypoints, unitpos, forward, true )
-
-	if next(waypoints) == nil then
-		self:InvalidateNavigationPath()
-		return self:GetDriveOnPathFallback( unitpos, forward )
-	end
-
-	local nextWaypoint = self:SelectDVPathWaypoint( waypoints, unitpos, forward )
-	nextWaypoint = self:OffsetPathWaypointForUnits( nextWaypoint, unitpos, forward )
-
-	debugoverlay.Line( unitpos, nextWaypoint, 1, Color(255, 0, 0), true )
-	debugoverlay.Box( nextWaypoint, Vector(-10, -10, 0), Vector(10, 10, 50), 0.1, Color(255, 0, 0) )
-
-	return nextWaypoint
+	if self.PathRoadChunkKey == nil then self.PathRoadChunkKey = key return end
+	if self.PathRoadChunkKey ~= key then self:InvalidateNavigationPath() end
 end
 
-function ENT:DriveOnPathNavMesh()
+function ENT:DriveAlongRoad()
+	if self.PathMode == "road" then self:RefreshRoadPathSpace() end
+
 	local unitpos = self.v:WorldSpaceCenter()
 	local forward = self:GetVehicleDriveForward()
 	local waypoints = self.tableroutetoenemy
 
-	if not waypoints or next(waypoints) == nil then
+	if not waypoints or next( waypoints ) == nil then
+		self.PathCurvature = nil
 		return self:GetDriveOnPathFallback( unitpos, forward )
 	end
 
-	self:PrunePathWaypoints( waypoints, unitpos, forward, true )
+	self:PrunePathWaypoints( waypoints, unitpos, forward, UVDebugDraw() )
 
-	if next(waypoints) == nil then
+	if next( waypoints ) == nil then
 		self:InvalidateNavigationPath()
 		return self:GetDriveOnPathFallback( unitpos, forward )
 	end
 
-	local nextWaypoint = self:OffsetPathWaypointForUnits( waypoints[1], unitpos, forward )
+	return self:GetRoadSteerTarget( waypoints, unitpos, forward )
+end
 
-	debugoverlay.Line( unitpos, nextWaypoint, 1, Color(255, 0, 0), true )
-	debugoverlay.Box( nextWaypoint, Vector(-10, -10, 0), Vector(10, 10, 50), 0.1, Color(255, 0, 0) )
-
-	return nextWaypoint
+function ENT:DriveOnPathDV()
+	return self:DriveAlongRoad()
 end
 
 function ENT:IsNavigationGrounded()
@@ -1064,12 +1722,12 @@ function ENT:IsNavigationGrounded()
 
 	local pos = self.v:WorldSpaceCenter()
 
-	return util.TraceLine({
+	return util.TraceLine( {
 		start = pos,
-		endpos = pos - vector_up * 128,
+		endpos = pos - ( vector_up * 128 ),
 		mask = MASK_NPCWORLDSTATIC,
-		filter = self:GetTraceFilter() or {self, self.v},
-	}).Hit
+		filter = self:GetTraceFilter() or { self, self.v },
+	} ).Hit
 end
 
 function ENT:IsPathWaypointBlocked()
@@ -1088,22 +1746,19 @@ function ENT:IsPathWaypointBlocked()
 
 	if not nextWaypoint then return false end
 
-	return util.TraceLine({
+	return util.TraceLine( {
 		start = unitpos,
-		endpos = nextWaypoint + vector_up * 50,
+		endpos = nextWaypoint + ( vector_up * 50 ),
 		mask = InfMap and MASK_ALL or MASK_NPCWORLDSTATIC,
-		filter = self:GetTraceFilter() or {self, self.v},
-	}).Fraction < 0.8
+		filter = self:GetTraceFilter() or { self, self.v },
+	} ).Fraction < 0.8
 end
 
-function ENT:ShouldRepath(targetPos)
+function ENT:ShouldRepath( targetPos )
 	if not isvector( targetPos ) then return false end
 	if self.stuck then return true end
 	if self:IsPathWaypointBlocked() then return true end
-
-	if isvector( self.PathGoal ) and targetPos:DistToSqr( self.PathGoal ) > PATH_REPATH_DRIFT_SQ then
-		return true
-	end
+	if isvector( self.PathGoal ) and targetPos:DistToSqr( self.PathGoal ) > PATH_REPATH_DRIFT_SQ then return true end
 
 	return false
 end
@@ -1111,8 +1766,8 @@ end
 function ENT:ShouldCheckRepath()
 	local entIndex = self.__entIndex or self:EntIndex()
 	local now = CurTime()
-	self._nextRepathCheck = self._nextRepathCheck or ( now + ( entIndex % 10 ) * PATH_REPATH_STAGGER )
 
+	self._nextRepathCheck = self._nextRepathCheck or ( now + ( entIndex % 10 ) * PATH_REPATH_STAGGER )
 	if now < self._nextRepathCheck then return false end
 
 	self._nextRepathCheck = now + PATH_REPATH_INTERVAL
@@ -1120,39 +1775,129 @@ function ENT:ShouldCheckRepath()
 end
 
 function ENT:TryRefreshPathToTarget( enemy )
-	enemy = enemy or self.e
-	if not IsValid( enemy ) then return end
-
-	local pathTarget = self:ResolvePathfindTarget( enemy )
-	if not isvector( pathTarget ) then return end
+	enemy = enemy or self.e if not IsValid( enemy ) then return end
 
 	local route = self.tableroutetoenemy
 	local hasRoute = route and next( route ) ~= nil
 
-	if UV_IsInCooldown(enemy) then
-		if hasRoute then return end
+	if hasRoute and UV_IsInCooldown( enemy ) then return end
 
-		self:PathFindToEnemy(pathTarget, enemy) return
-	end
+	if not hasRoute or #route <= 1 then
+		if self.NavigateCooldown or self.v.roadblocking then return end
 
-	local hasSubstantialRoute = hasRoute and #route > 1
-
-	if not hasSubstantialRoute then self:PathFindToEnemy(pathTarget, enemy)
+		local pathTarget = self:ResolvePathfindTarget( enemy )
+		if isvector( pathTarget ) then self:PathFindToEnemy( pathTarget, enemy ) end
 		return
 	end
 
 	if not self:ShouldCheckRepath() then return end
+
+	local pathTarget = self:ResolvePathfindTarget( enemy )
 	if not self:ShouldRepath( pathTarget ) then return end
 
 	if self.NavigateCooldown then
 		self.NavigateCooldown = nil
-		if self._cooldownString then
-			timer.Remove( self._cooldownString )
-		end
+		if self._cooldownString then timer.Remove( self._cooldownString ) end
 	end
 
 	self:InvalidateNavigationPath()
 	self:PathFindToEnemy( pathTarget, enemy )
+end
+
+function ENT:RoadblockThink()
+	if not self.v.UVRoadblock then 
+		self.v.UVRoadblock = self.v 
+
+		timer.Simple(math.random(), function()
+			self:ChangeELSSiren()
+		end)
+	end
+
+	-- Wreck check: ENT:Think() returns before its own wreck check while roadblocking,
+	-- so damaged/wrecked roadblock units never counted as takedowns.
+	if UVUnitIsWrecked( self.v ) then
+		UVPlayerWreck( self.v )
+		return
+	end
+
+	if not self.roadblockCalled and Chatter and Chatter:GetBool() then
+		self.roadblockCalled = true
+		UVChatterRoadblockDeployed( self )
+	end
+
+	self:SetThrottle( 0 )
+	self:SetSteering( 0 )
+	self:UVHandbrakeOn()
+		
+	--Set ELS
+	self:SetELS(true)
+	self:SetELSSound(true)
+
+	if self.v.IsGlideVehicle then
+		self.v:TriggerInput( "Throttle", 0 )
+		self.v:TriggerInput( "Steer", 0 )
+	end
+
+	local unitPos = self.v:WorldSpaceCenter()
+	local closestSuspect, closestDist = nil, math.huge
+
+	for _, suspect in pairs( UVWantedTableVehicle or {} ) do
+		if IsValid( suspect ) then
+			local scope = UVGetScope( suspect )
+
+			if scope and scope.InPursuit and not scope.InCooldown then
+				local dist = unitPos:DistToSqr( suspect:WorldSpaceCenter() )
+				if dist < closestDist then
+					closestDist = dist
+					closestSuspect = suspect
+				end
+			end
+		end
+	end
+
+	local enemy = IsValid( closestSuspect ) and closestSuspect or ( IsValid( self.e ) and self.e or nil )
+	local eScope = IsValid( self.e ) and UVGetScope( self.e ) or ( IsValid( enemy ) and UVGetScope( enemy ) or nil )
+
+	if IsValid( enemy ) then
+		self:SetPursuitEnemy( enemy )
+	elseif self.UVTrackedEnemy then
+		self:SetPursuitEnemy( self.e )
+	end
+
+	eScope = IsValid( self.e ) and UVGetScope( self.e ) or eScope
+
+	if closestDist > 100000000 and not ( eScope and eScope.EnemyBusted ) and not ( eScope and eScope.EnemyEscaped ) and self.uvmarkedfordeletion then
+		local unitCount = #ents.FindByClass( "npc_uv*" )
+
+		if ( self.v.disengaging or self.v.roadblockingmissed ) or not OptimizeRespawn:GetBool() or ( UVGlobalPursuit.ResourcePoints <= unitCount and unitCount ~= 1 ) then
+			SafeRemoveEntity( self )
+			if Chatter and Chatter:GetBool() and not ( eScope and eScope.EnemyEscaping ) and not ( eScope and eScope.EnemyBusted ) then
+				UVChatterLeftPursuit( self )
+			end
+		else
+			UVOptimizeRespawn( self.v )
+		end
+
+		return
+	end
+
+	if self.v.roadblockingmissed then return end
+
+	if not IsValid( enemy ) then return end
+
+	local toEnemy = enemy:WorldSpaceCenter() - self.v:WorldSpaceCenter()
+	if toEnemy:LengthSqr() <= 1 then return end
+	if toEnemy:GetNormalized():Dot( enemy:GetVelocity() ) <= 0 then return end
+	if not self:StraightToTarget( enemy, true ) then return end
+
+	self.v.roadblockingmissed = true
+
+	if self.v.disperse then
+		self.v.roadblocking = nil
+		self.v.UVRoadblock = nil
+	end
+
+	if Chatter and Chatter:GetBool() then UVChatterRoadblockMissed( self ) end
 end
 
 function ENT:GetVehiclePrefix()
@@ -1301,7 +2046,7 @@ function ENT:AttachDriverModel(filename)
 		    DriverModel:SetFlexWeight(i, 0)
 		end
 		DriverModel:SetFlexScale(1)
-		
+
 		net.Start("UVHUDAddUV")
 		net.WriteInt(DriverModel:EntIndex(), 32)
 		net.WriteInt(DriverModel:GetCreationID(), 32)
@@ -1309,4 +2054,137 @@ function ENT:AttachDriverModel(filename)
 		net.WriteColor(color)
 		net.Broadcast()
     end)
+end
+
+UV_PURSUIT_MAX_DIST_SQR = 100000000
+UV_PURSUIT_ENGAGED_DIST_SQR = 4000000
+UV_PURSUIT_SWITCH_HOLD = 4
+UVPursuitCount = UVPursuitCount or {}
+
+function ENT:CountsTowardPursuitBalance()
+	if not IsValid( self.v ) then return false end
+	if self.stopped or self.wrecked then return false end
+	if self.v.disengaging or self.v.roadblocking then return false end
+	if self.IsWrecked and self:IsWrecked() then return false end
+
+	--
+
+	return true
+end
+
+function ENT:SetPursuitEnemy( enemy )
+	if not IsValid( enemy ) then enemy = nil end
+
+	local track = ( enemy and self:CountsTowardPursuitBalance() ) and enemy or nil
+	if self.e == enemy and self.UVTrackedEnemy == track then return end
+
+	local previous = self.e
+	local wasTracked = self.UVTrackedEnemy
+
+	if IsValid( wasTracked ) then
+		local left = ( UVPursuitCount[wasTracked] or 1 ) - 1
+		UVPursuitCount[wasTracked] = left > 0 and left or nil
+	end
+
+	self.e = enemy
+	self.UVTrackedEnemy = track
+
+	if track then
+		UVPursuitCount[track] = ( UVPursuitCount[track] or 0 ) + 1
+		if not wasTracked and UVConsumePursuitSpawn then
+			UVConsumePursuitSpawn( track )
+		end
+	end
+
+	if wasTracked and track and previous ~= enemy then
+		self.UVPursuitHold = CurTime() + UV_PURSUIT_SWITCH_HOLD
+	end
+end
+
+function ENT:GetBalancedPursuitTarget()
+	if not IsValid( self.v ) then return self.e end
+
+	if not self:CountsTowardPursuitBalance() then
+		if self.UVTrackedEnemy then self:SetPursuitEnemy( self.e ) end
+		return self.e
+	end
+
+	if self.v.disperse or self.uvmarkedfordeletion then
+		if self.UVTrackedEnemy ~= self.e then self:SetPursuitEnemy( self.e ) end
+		return self.e
+	end
+
+	if self.UVTrackedEnemy ~= self.e then self:SetPursuitEnemy( self.e ) end
+
+	local pos = self.v:WorldSpaceCenter()
+	local current = self.e
+	local best, bestCount, bestDist
+
+	for _, suspect in pairs( UVWantedTableVehicle or {} ) do
+		if IsValid( suspect ) then
+			local scope = UVGetScope( suspect )
+
+			if scope and scope.InPursuit and not scope.InCooldown then
+				local dist = pos:DistToSqr( suspect:WorldSpaceCenter() )
+				local count = UVPursuitCount[suspect] or 0
+
+				if suspect == current then count = math.max( count - 1, 0 ) end
+
+				if not best or count < bestCount or ( count == bestCount and dist < bestDist ) then
+					best, bestCount, bestDist = suspect, count, dist
+				end
+			end
+		end
+	end
+
+	if not IsValid( best ) then return current end
+	if not IsValid( current ) or current == best then return best end
+
+	local curScope = UVGetScope( current )
+	if not curScope or not curScope.InPursuit or curScope.InCooldown then return best end
+	if self.UVPursuitHold and CurTime() < self.UVPursuitHold then return current end
+
+	local mine = math.max( ( UVPursuitCount[current] or 1 ) - 1, 0 ) if mine <= bestCount then return current end
+
+	local curDist = pos:DistToSqr( current:WorldSpaceCenter() )
+	local engaged = curDist <= UV_PURSUIT_ENGAGED_DIST_SQR
+	local severe = mine >= bestCount + 2
+	local uncovered = bestCount == 0
+
+	local muchFarther = bestDist > curDist * 4 and bestDist > UV_PURSUIT_ENGAGED_DIST_SQR
+	local bestOutOfRange = curDist <= UV_PURSUIT_MAX_DIST_SQR and bestDist > UV_PURSUIT_MAX_DIST_SQR
+
+	if bestOutOfRange then return current end
+	if engaged and not severe and not uncovered then return current end
+	if engaged and muchFarther then return current end
+	if not engaged and not severe and not uncovered and muchFarther then return current end
+
+	return best
+end
+
+function ENT:GetClosestPursuitTarget()
+	if not IsValid( self.v ) then return self.e end
+
+	local pos = self.v:WorldSpaceCenter()
+	local nearest, nearestDist
+
+	for _, suspect in pairs( UVWantedTableVehicle or {} ) do
+		if IsValid( suspect ) then
+			local scope = UVGetScope( suspect )
+			if scope and scope.InPursuit and not scope.InCooldown and self:Validate( suspect ) then
+				local dist = pos:DistToSqr( suspect:WorldSpaceCenter() )
+				if not nearest or dist < nearestDist then
+					nearest, nearestDist = suspect, dist
+				end
+			end
+		end
+	end
+
+	if not IsValid( nearest ) then return self.e end
+
+	local curScope = IsValid( self.e ) and UVGetScope( self.e )
+	local currentActive = curScope and curScope.InPursuit and not curScope.InCooldown
+	if not currentActive or nearest.inunitview or nearest == self.e then return nearest end
+
+	return self.e
 end

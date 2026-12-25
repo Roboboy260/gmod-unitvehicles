@@ -4,7 +4,7 @@ local modelpath = "models/unitvehiclescars/uv_viperelite/"
 
 ENT.Type = "anim"
 ENT.Base = "base_glide_car"
-ENT.Author = "Unit Vehicles Police Department"
+ENT.Author = "Commander Armstrong"
 
 -- ENT.PrintName = "Dodge Viper SRT-10 Pursuit Commander"
 ENT.PrintName = "#uv.veh.viper"
@@ -13,6 +13,7 @@ ENT.GlideCategory = "unitvehiclesglide"
 ENT.ChassisModel = modelpath .. "base.mdl"
 ENT.CanSwitchSiren = true
 ENT.UVVehicleModel = "policecar"
+ENT.GlideManufacturer = "uv.unit.commander"
 
 ENT.StartSound = "uvcars/shared/startup_race.mp3"
 
@@ -43,7 +44,7 @@ if CLIENT then
     ENT.ExhaustOffsets = {
         { pos = Vector( 0.603, 1.061, 0.108 ) * 45.1, angle = Angle( 0, -90, 0 ) }, -- Necessary L1
         { pos = Vector( 0.786, 1.061, 0.108 ) * 45.1, angle = Angle( 0, -90, 0 ) }, -- Necessary L1
-		
+
         { pos = Vector( 0.603, -1.061, 0.108 ) * 45.1, angle = Angle( 0, 90, 0 ) }, -- Necessary L1
         { pos = Vector( 0.786, -1.061, 0.108 ) * 45.1, angle = Angle( 0, 90, 0 ) }, -- Necessary L1
     }
@@ -84,14 +85,16 @@ if CLIENT then
         { type = "taillight", offset = lightpos.rear.l, color = Color(255,0,0,50), dir = Vector( -1, 0.5, 0 ), size = 30},
         { type = "taillight", offset = lightpos.rear.r, color = Color(255,0,0,50), dir = Vector( -1, -0.5, 0 ), size = 30},
 
-        { type = "brake", offset = lightpos.rear.l, color = Color(255,0,0,200), dir = Vector( -1, 0.5, 0 ), size = 20},
-        { type = "brake", offset = lightpos.rear.r, color = Color(255,0,0,200), dir = Vector( -1, -0.5, 0 ), size = 20},
+        { type = "brake", offset = lightpos.rear.l, color = Color(255,0,0,255), dir = Vector( -1, 0.5, 0 ), size = 20},
+        { type = "brake", offset = lightpos.rear.r, color = Color(255,0,0,255), dir = Vector( -1, -0.5, 0 ), size = 20},
+
+        { type = "brake", offset = Vector(-98.14,0,35.55), color = Color(255,0,0,255), dir = Vector( -1, -0.5, 0 ), size = 20},
 
         { type = "reverse", offset = Vector( -102.33, 0, 11.08 ), color = Color(255,255,255), dir = Vector( -1, 0.5, 0 ), size = 20 },
-		
+
         { type = "signal_left", offset = Vector( 80.19, 28.35, 22.8), dir = Vector( 1, 0.5, 0 ), color = Color(255, 192, 0), size = 30 },
         { type = "signal_left", offset = lightpos.rear.l, dir = Vector( -1, 0.85, 0 ), color = Color(255, 0, 0), size = 30 },
-				
+
         { type = "signal_right", offset = Vector( 80.19, -28.35, 22.8 ), dir = Vector( 1, -0.5, 0 ), color = Color(255, 192, 0), size = 30 },
         { type = "signal_right", offset = lightpos.rear.r, dir = Vector( -1, -0.85, 0 ), color = Color(255, 0, 0), size = 30 },
     }
@@ -101,7 +104,7 @@ if CLIENT then
     ENT.SirenLights = {
 
 	-- WIG-WAG
-		
+
 	{ offset = lightpos.front.l, time = 0, duration = 0.5,  size = 50, color = Color(215,240,255) },
     { offset = lightpos.front.r, time = 0.5, duration = 0.5, size = 50, color = Color(215,240,255) },
 
@@ -118,7 +121,7 @@ if CLIENT then
 
 		{ offset = Vector( 40.92, -45.94, 21.96 ), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
 		{ offset = Vector( 35.25, 45.57, 22.35 ), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
-		
+
         { offset = Vector( -97.97, 14.46, 47.26 ), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector( -97.97, 2.85, 47.26 ), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector( -97.97, -9.07, 47.26 ), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
@@ -136,14 +139,14 @@ if CLIENT then
 
 		{ offset = Vector( 40.92, 45.94, 21.96 ), time = 0.5, duration = 0.5, size = 50, color = Color(0,115,255) },
 		{ offset = Vector( 35.25, -45.57, 22.35 ), time = 0.5, duration = 0.5, size = 50, color = Color(0,115,255) },
-		
+
         { offset = Vector( -97.97, -14.46, 47.26 ), time = 0.5, duration = 0.5, size = 50, color = Color(0,115,255) },
         { offset = Vector( -97.97, -2.85, 47.26 ), time = 0.5, duration = 0.5, size = 50, color = Color(0,115,255) },
         { offset = Vector( -97.97, 9.07, 47.26 ), time = 0.5, duration = 0.5, size = 50, color = Color(0,115,255) },
     }
 
     function ENT:OnCreateEngineStream( stream )
-        stream:LoadPreset( "uvcommander" )
+        stream:LoadPreset( "8.4lv10" )
     end
 
 
@@ -244,13 +247,13 @@ if CLIENT then
 
 				if brakeLightsOn and self._BrakeLookup[id] then
 					local i = self._BrakeLookup[id]
-					mat = self.LightMaterials.Brakelights[i] 
-						or self.LightMaterials.Brakelights[1] 
+					mat = self.LightMaterials.Brakelights[i]
+						or self.LightMaterials.Brakelights[1]
 						or ""
 				elseif rearLightsOn and self._RearLookup[id] then
 					local i = self._RearLookup[id]
-					mat = self.LightMaterials.Rearlights[i] 
-						or self.LightMaterials.Rearlights[1] 
+					mat = self.LightMaterials.Rearlights[i]
+						or self.LightMaterials.Rearlights[1]
 						or ""
 				end
 
@@ -269,7 +272,7 @@ if CLIENT then
 		Rearlights = {12},
 		Brakelights = {12}
 	}
-	
+
 	ENT.LightMaterials = {
 		Headlights = { "models/unitvehiclescars/uv_viperelite/headlightreflector_headlight_right_on" },
 		Rearlights = { "models/unitvehiclescars/uv_viperelite/brakelight_brakelight_right_on" },
@@ -327,7 +330,7 @@ if SERVER then
             [6] = 0.88,
         }
     end
-		
+
 	function ENT:GetGearCooldowns()
 		return {
 			[1] = 0,
@@ -343,10 +346,10 @@ if SERVER then
 		F = { x = 1.27, y = 1.03, z = 0.35 },
 		R = { x = 1.23, y = 1.07, z = 0.375 },
 		scale = 45.1,
-		
+
 		FrontYOffset = 7,
 		FrontZOffset = -3.5,
-		
+
 		RearYOffset = 7,
 		RearZOffset = -3.5,
 	}
@@ -369,10 +372,10 @@ if SERVER then
         self:SetDifferentialRatio( 1 )
         self:SetTransmissionEfficiency( 1 )
         self:SetPowerDistribution( -0.22 )
-        self:SetBrakePower( 4800 )
+        self:SetBrakePower( 5000 )
 
-        self:SetMinRPM( 2000 ) 
-        self:SetMaxRPM( 25000 ) 
+        self:SetMinRPM( 2000 )
+        self:SetMaxRPM( 25000 )
         self:SetMinRPMTorque( 10800 )
         self:SetMaxRPMTorque( 9300 )
 
@@ -386,18 +389,18 @@ if SERVER then
         self:SetForwardTractionBias( 0.45 )
         self:SetSideTractionMultiplier( 77 )
         self:SetSideTractionMaxAng( 67 )
-        self:SetSideTractionMax( 6000 ) 
+        self:SetSideTractionMax( 6000 )
         self:SetSideTractionMin( 3250 )
 
 		self:SetTurboCharged( false )
-		self:SetFastTransmission( true ) 
+		self:SetFastTransmission( true )
 
         self:CreateWheel( self.WheelPos[1], { model = modelpath .. "wheelfr.mdl", modelAngle = Angle( 0, 90, 0 ), modelScale = Vector( 0.4, 1, 1 ), radius = 15, steerMultiplier = 1 } )
         self:CreateWheel( self.WheelPos[2], { model = modelpath .. "wheelfr.mdl", modelAngle = Angle( 0, -90, 0 ), modelScale = Vector( 0.4, 1, 1 ), radius = 15, steerMultiplier = 1 } )
         self:CreateWheel( self.WheelPos[3], { model = modelpath .. "wheelbk.mdl", modelAngle = Angle( 0, 90, 0 ), modelScale = Vector( 0.4, 1, 1 ), radius = 15.25 } )
         self:CreateWheel( self.WheelPos[4], { model = modelpath .. "wheelbk.mdl", modelAngle = Angle( 0, -90, 0 ), modelScale = Vector( 0.4, 1, 1 ), radius = 15.25 } )
     end
-    
+
     function ENT:Repair()
         BaseClass.Repair(self) --Overrides the repair function
 
@@ -447,7 +450,7 @@ if SERVER then
         local rearhit = forwarddot < 0 and right > -0.5 and right < 0.5
         local lefthit = right < -0.5
         local righthit = right > 0.5
-        
+
         self.frontdamaged = self.frontdamaged or 0
         self.reardamaged = self.reardamaged or 0
         self.leftdamaged = self.leftdamaged or 0

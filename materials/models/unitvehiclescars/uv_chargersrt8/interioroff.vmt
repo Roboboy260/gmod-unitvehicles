@@ -1,0 +1,20 @@
+VertexLitGeneric
+{
+	$basetexture		"models\unitvehiclescars\uv_chargersrt8\lightoff.vtf"
+
+	$allowalphatocoverage		1
+	$alphatest					1
+	$halflambert		1
+	$nodecal			1
+
+	$color2				"[1 1 1]"
+
+	Proxies
+	{
+		Equals
+		{
+			srcVar1		$color2
+			resultVar	$color
+		}
+	}
+}

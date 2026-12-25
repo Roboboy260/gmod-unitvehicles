@@ -463,6 +463,7 @@ UV_UI.racing.mostwanted.events = {
         end
         
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local curTime = CurTime()
             
             -- Check if all rows revealed
@@ -524,7 +525,7 @@ UV_UI.racing.mostwanted.events = {
             
             -- Main black background
             surface.SetDrawColor(0, 0, 0, blackBgAlpha)
-            surface.DrawRect(0, 0, w, h)
+            surface.DrawRect(bx, 0, bw, h)
             
             -- Draw rows and alternating backgrounds fully visible when revealed
             local xLeft = w * 0.2125
@@ -669,6 +670,7 @@ UV_UI.racing.mostwanted.events = {
 			end
 		end
 	end
+	UV_UI.AllowBleed(ResultPanel)
 
 		function OK:DoClick()
 			surface.PlaySound( "uvui/mw/FE_COMMON_MB [4].wav" )
@@ -868,6 +870,14 @@ UV_UI.racing.mostwanted.events = {
 				immediate = true,
 			})
 		end
+	end,
+	onKnockedOut = function(text)
+		UV_UI.racing.mostwanted.events.CenterNotification({
+			text = text,
+			textNoFall = true,
+			noIcon = true,
+			immediate = true,
+		})
 	end,
 }
 
@@ -1157,6 +1167,7 @@ UV_UI.pursuit.mostwanted.events = {
 		end
 		
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local curTime = CurTime()
             
             -- Check if all rows revealed
@@ -1219,7 +1230,7 @@ UV_UI.pursuit.mostwanted.events = {
             
             -- Main black background
             surface.SetDrawColor(0, 0, 0, blackBgAlpha)
-            surface.DrawRect(0, 0, w, h)
+            surface.DrawRect(bx, 0, bw, h)
             
             -- Draw rows and alternating backgrounds fully visible when revealed
             local xLeft = w * 0.2125
@@ -1375,6 +1386,7 @@ UV_UI.pursuit.mostwanted.events = {
 			end
 		end
 	end
+	UV_UI.AllowBleed(ResultPanel)
 
 		function OK:DoClick()
 			surface.PlaySound( "uvui/mw/FE_COMMON_MB [4].wav" )
@@ -1516,11 +1528,11 @@ UV_UI.pursuit.mostwanted.events = {
 	InfractionNoti = function()
 		local state = UV_UI.pursuit.mostwanted.states
 
-		local baseX = UV_UI.X(ScrW() * 0.1)
+		local baseX = UV_UI.X(UV_GetW() * 0.1)
 		local baseY = ScrH() * 0.125
 
-		local squareSizeMin = ScrW() * 0.01
-		local squareSizeMax = UV_UI.W(ScrW() * 0.125)
+		local squareSizeMin = UV_GetW() * 0.01
+		local squareSizeMax = UV_UI.W(UV_GetW() * 0.125)
 		
 		local notitimer = 3
 
@@ -2054,22 +2066,82 @@ local function mw_pursuit_main( ... )
     surface.SetMaterial(UVMaterials["PURSUIT_BG_BOTTOM"])
     surface.DrawTexturedRect(UV_UI.X(w * 0.707), UV_UI.Y(h * 0.16), UV_UI.W(w * 0.2625), h * 0.05)
     
-    local milestoneamount = 0
+    -- [ Original milestone placeholder, kept for reference (replaced by the Challenge Series block below) ] --
+    --local milestoneamount = 0
+    --local milestoneh = 0
+    --
+    --if milestoneamount > 0 and not UVHUDCopMode then
+    --    surface.SetDrawColor(0, 0, 0, 150) -- Milestone BG
+    --    surface.DrawRect(UV_UI.X(w * 0.71), UV_UI.Y(h * 0.215), UV_UI.W(w * 0.2575), h * 0.035)
+    --
+    --    draw.DrawText(UVString("uv.hud.milestones"),"UVFont5UI",UV_UI.X(w * 0.7125),UV_UI.Y(h * 0.2125),Color(255, 255, 255),TEXT_ALIGN_LEFT) -- Bounty Text
+    --    draw.DrawText(milestoneamount, "UVFont5UI", UV_UI.X(w * 0.965), UV_UI.Y(h * 0.2125), Color(255, 255, 255), TEXT_ALIGN_RIGHT) -- Bounty Counter
+    --
+    --    for i = 1, math.min(milestoneamount, 5) do
+    --        surface.SetDrawColor(223, 184, 127, 150) -- Milestone Icon BG's
+    --        surface.DrawRect(UV_UI.X(w * 0.71 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.25), UV_UI.W(w * 0.05075), h * 0.065)
+    --        DrawIcon(UVMaterials["CLOCK_BG"], UV_UI.X(w * 0.735 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.28), .075, Color(255, 255, 255, 100))
+    --    end
+    --
+    --		surface.SetDrawColor(223, 184, 127, 150)
+    --		surface.DrawRect(UV_UI.X(w * 0.71), UV_UI.Y(h * 0.3175), UV_UI.W(w * 0.2575), h * 0.035)
+    --
+    --		local value1, value2 = "CURRENT VAL", "GOAL VAL"
+    --
+    --		draw.DrawText(value1 .. " / " .. value2,"UVFont5Shadow", UV_UI.X(w * 0.965), UV_UI.Y(h * 0.315), Color(0, 0, 0), TEXT_ALIGN_RIGHT) -- Bounty Text
+    --
+    --    milestoneh = UV_UI.Y(h * 0.1375)
+    --end
+
+    -- [ Challenge Series milestones ] --
+    -- One icon per challenge goal (up to 5), progress of the current goal in the bar below.
+    local milestones = UVChallenges and UVChallenges.GetMilestoneData and UVChallenges.GetMilestoneData()
+    local milestoneamount = milestones and #milestones.goals or 0
     local milestoneh = 0
-    
+
     if milestoneamount > 0 and not UVHUDCopMode then
+        UVChallenges.MWHUDLastDraw = RealTime() -- Hides the separate Challenge Series panel while this HUD shows the goals
+
         surface.SetDrawColor(0, 0, 0, 150) -- Milestone BG
         surface.DrawRect(UV_UI.X(w * 0.71), UV_UI.Y(h * 0.215), UV_UI.W(w * 0.2575), h * 0.035)
-        
-        draw.DrawText(UVString("uv.hud.milestones"),"UVFont5UI",UV_UI.X(w * 0.7125),UV_UI.Y(h * 0.2125),Color(255, 255, 255),TEXT_ALIGN_LEFT) -- Bounty Text
-        draw.DrawText(milestoneamount, "UVFont5UI", UV_UI.X(w * 0.965), UV_UI.Y(h * 0.2125), Color(255, 255, 255), TEXT_ALIGN_RIGHT) -- Bounty Counter
-        
+
+        draw.DrawText(UVString("uv.hud.milestones"),"UVFont5UI",UV_UI.X(w * 0.7125),UV_UI.Y(h * 0.2125),Color(255, 255, 255),TEXT_ALIGN_LEFT) -- Milestones Text
+        draw.DrawText(milestones.doneCount .. " / " .. milestoneamount, "UVFont5UI", UV_UI.X(w * 0.965), UV_UI.Y(h * 0.2125), Color(255, 255, 255), TEXT_ALIGN_RIGHT) -- Milestones Counter (reached / total)
+
         for i = 1, math.min(milestoneamount, 5) do
-            surface.SetDrawColor(223, 184, 127, 150) -- Milestone Icon BG's
+            local goal = milestones.goals[i]
+            local bgAlpha = 150
+
+            if goal.done then
+                bgAlpha = 230
+            elseif i == milestones.focus then
+                bgAlpha = 150 + 80 * math.abs(math.sin(RealTime() * 2.75)) -- Current goal pulses
+            end
+
+            surface.SetDrawColor(223, 184, 127, bgAlpha) -- Milestone Icon BG's
             surface.DrawRect(UV_UI.X(w * 0.71 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.25), UV_UI.W(w * 0.05075), h * 0.065)
-            DrawIcon(UVMaterials["CLOCK_BG"], UV_UI.X(w * 0.735 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.28), .075, Color(255, 255, 255, 100))
+
+            if (goal.flash or 0) > 0 then -- Goal just updated: flash its box
+                surface.SetDrawColor(255, 255, 255, 220 * goal.flash)
+                surface.DrawRect(UV_UI.X(w * 0.71 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.25), UV_UI.W(w * 0.05075), h * 0.065)
+            end
+            DrawIcon(goal.icon or UVMaterials["CLOCK_BG"], UV_UI.X(w * 0.735 + (i - 1) * (w * 0.05175)), UV_UI.Y(h * 0.28), .055, Color(255, 255, 255, goal.done and 255 or 140))
         end
-        milestoneh = UV_UI.Y(h * 0.1025)
+
+        surface.SetDrawColor(223, 184, 127, 150)
+        surface.DrawRect(UV_UI.X(w * 0.71), UV_UI.Y(h * 0.3175), UV_UI.W(w * 0.2575), h * 0.035)
+
+        local focus = milestones.goals[milestones.focus]
+
+        if (focus.flash or 0) > 0 then -- The goal in the bar just updated: flash the bar too
+            surface.SetDrawColor(255, 255, 255, 200 * focus.flash)
+            surface.DrawRect(UV_UI.X(w * 0.71), UV_UI.Y(h * 0.3175), UV_UI.W(w * 0.2575), h * 0.035)
+        end
+        local value1, value2 = focus.current, focus.goal -- e.g. "3" / "5" Roadblocks, or "01:23.45" / "05:00"
+
+        draw.DrawText(value1 .. " / " .. value2,"UVFont5Shadow", UV_UI.X(w * 0.965), UV_UI.Y(h * 0.315), Color(0, 0, 0), TEXT_ALIGN_RIGHT) -- Current / Goal Value
+
+        milestoneh = UV_UI.Y(h * 0.1375)
     end
     
     -- Timer
@@ -2377,7 +2449,7 @@ local function mw_pursuit_main( ... )
                 surface.SetMaterial(UVMaterials["PURSUIT_BG_BOTBAR"])
                 surface.DrawTexturedRect(UV_UI.XScaled(w * 0.302), bottomy + h * 0.1125, UV_UI.W(w * 0.4015), h * 0.06)
                 
-                draw.DrawText(UVString("uv.chase.cooldown"), "UVFont5UI", w * 0.5, bottomy + h * 0.11, Color(255, 255, 255), TEXT_ALIGN_CENTER)
+                draw.DrawText(UVString("uv.chase.cooldown"), "UVFont5UI", UV_UI.AnchorC(w * 0.5), bottomy + h * 0.11, Color(255, 255, 255), TEXT_ALIGN_CENTER)
             else
                 local shade_theme_color = (UVHUDCopMode and table.Copy(UVColors.MW_CopShade)) or table.Copy(UVColors.MW_RacerShade)
                 local theme_color = (UVHUDCopMode and table.Copy(UVColors.MW_Cop)) or table.Copy(UVColors.MW_Racer)
@@ -2387,9 +2459,9 @@ local function mw_pursuit_main( ... )
                 surface.SetMaterial(UVMaterials["PURSUIT_BG_BOTBAR"])
                 surface.DrawTexturedRect(UV_UI.XScaled(w * 0.302), bottomy + h * 0.1125, UV_UI.W(w * 0.4015), h * 0.06)
                 
-                draw.DrawText(UVString("uv.chase.cooldown"), "UVFont5UI", w * 0.5, bottomy + h * 0.11, Color(255, 255, 255), TEXT_ALIGN_CENTER)
+                draw.DrawText(UVString("uv.chase.cooldown"), "UVFont5UI", UV_UI.AnchorC(w * 0.5), bottomy + h * 0.11, Color(255, 255, 255), TEXT_ALIGN_CENTER)
                 
-                DrawIcon(UVMaterials["HIDECAR"], w * 0.5, bottomy + h * 0.075, .07, UVColors.MW_Cop)
+                DrawIcon(UVMaterials["HIDECAR"], UV_UI.AnchorC(w * 0.5), bottomy + h * 0.075, .07, UVColors.MW_Cop)
             end
         else
             CooldownProgress = 0

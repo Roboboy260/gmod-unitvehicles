@@ -506,6 +506,218 @@ function UVCreateConstraintsFromTable( Constraint, EntityList )
 
 end
 
+local function UVRoadNodePos( node, ent )
+	if not node then return end
+	if IsValid( ent ) then return UVRoad_ToDrivePos( node, ent ) end
+	return UVRoad_ToDrivePos( node, {} )
+end
+
+local function UVRoadSpawnAngle( node, pos, faceDir, ent )
+	local ang = Angle( 0, math.random( 0, 360 ), 0 )
+	local bestDot, bestDir
+
+	if faceDir and faceDir:LengthSqr() > 1 then
+		local toward = faceDir:GetNormalized()
+
+		for linkId in pairs( node.Links or {} ) do
+			local other = UVRoad.Nodes[linkId]
+			local otherPos = other and UVRoadNodePos( other, ent )
+
+			if otherPos then
+				local dir = otherPos - pos
+
+				if dir:LengthSqr() > 1 then dir:Normalize()
+
+					local dot = dir:Dot( toward )
+					if not bestDot or dot > bestDot then
+						bestDot, bestDir = dot, dir
+					end
+				end
+			end
+		end
+	end
+
+	if not bestDir then
+		for linkId in pairs( node.Links or {} ) do
+			local other = UVRoad.Nodes[linkId]
+			local otherPos = other and UVRoadNodePos( other, ent )
+
+			if otherPos then
+				local dir = otherPos - pos
+
+				if dir:LengthSqr() > 1 then
+					bestDir = dir:GetNormalized() break
+				end
+			end
+		end
+	end
+
+	if bestDir then ang = bestDir:Angle() + Angle( 0, 180, 0 ) end return ang
+end
+
+local function UVPickRoadSpawn( origin, velocity, patrolling, ent )
+	if not UVRoad_HasNetwork() or not isvector( origin ) then return end
+
+	local moving = velocity and velocity:LengthSqr() > 100
+	local spawnableNodes = {}
+	local farNode, farPos, farDist
+
+	for _, node in pairs( UVRoad.Nodes ) do
+		local pos = UVRoadNodePos( node, ent )
+
+		if pos and UVRoad_SameLevel( origin, pos ) then
+			local delta = origin - pos
+			local distSq = delta:LengthSqr()
+
+			if not farDist or distSq > farDist then farNode, farPos, farDist = node, pos, distSq end
+
+			local viable = ( patrolling and distSq >= POLICE_SPAWN_DIST_MAX_SQ ) or ( not patrolling and distSq > POLICE_SPAWN_DIST_FAR_SQ and distSq < POLICE_SPAWN_DIST_MAX_SQ )
+			if viable then
+				local behind = false
+				local score = distSq
+
+				if moving then
+					local dot = delta:GetNormalized():Dot( velocity ) behind = dot < 0
+					
+					if behind then score = -dot * distSq end
+				end
+
+				-- Fetch linked nodes to calc random spawn pos based on the direction
+				local links = node and node.Links or {}
+				local tempPool = {}
+
+				for linkId in pairs( links ) do
+					if UVRoad.Nodes[linkId] then
+						table.insert( tempPool, linkId )
+					end
+				end
+
+				local hasLinks = #tempPool > 0 if hasLinks then
+					local randomLink = tempPool[math.random( #tempPool )]
+					local linkNode = UVRoad.Nodes[randomLink]
+					local linkPos = linkNode and UVRoadNodePos( linkNode, ent )
+
+					if linkPos then
+						local linkDelta = linkPos - pos -- pos diff
+						local linkAngle = linkDelta:Angle()
+						local linkDistSq = linkDelta:LengthSqr()
+						local linkDir = linkDelta:GetNormalized()
+
+						-- we must convert world space pos to local ok
+						-- debugoverlay.Sphere( pos, 10, 2, Color( 255, 255, 255), true )
+						local widthFrom = ( node.Width or 400 ) * 0.5
+						local widthTo = ( linkNode.Width or 400 ) * 0.5
+
+						local midWidth = ( widthFrom + widthTo ) / 2 
+
+						-- local newPos =  LocalToWorld( Vector( 0, math.Rand( -midWidth, midWidth ), 0 ) + ( Vector( math.random() * ( linkDistSq^0.5 ), 0, 0 ) ), angle_zero, pos, linkAngle ) -- i'm smart
+						local newPos = LocalToWorld( Vector( 0, math.Rand( -midWidth, midWidth ), 0 ), angle_zero, pos, linkAngle )
+
+						local trace = util.TraceLine( {
+							start = pos,
+							endpos = newPos,
+							mask = MASK_SOLID_BRUSHONLY
+						} ) if trace.Hit then newPos = trace.HitPos end
+						
+						pos = newPos
+						-- debugoverlay.Sphere( pos, 10, 2, Color( 255, 0, 234), true )
+					end
+				end
+
+				table.insert( spawnableNodes, { node = node, pos = pos, score = score, behind = behind } )
+			end
+		end
+	end
+
+	if #spawnableNodes == 0 and patrolling and farNode then spawnableNodes[1] = { node = farNode, pos = farPos, score = farDist, behind = false } end
+	if #spawnableNodes == 0 then return end
+
+	table.sort( spawnableNodes, function( a, b ) return a.score < b.score end )
+
+	local behindVisible, hidden, ahead = {}, {}, {}
+	local limit = math.min( #spawnableNodes, POLICE_SPAWN_MAX_CANDIDATES )
+
+	for i = 1, limit do
+		local c = spawnableNodes[i]
+
+		if UVStraightToWaypoint( origin, c.pos ) then
+			if c.behind then table.insert( behindVisible, c ) else table.insert( ahead, c ) end
+		else
+			table.insert( hidden, c )
+		end
+	end
+
+	local pool = behindVisible
+	if #pool == 0 then pool = hidden end
+	if #pool == 0 then pool = ahead end
+
+	local chosen = pool[math.random( #pool )]
+	return chosen.pos, UVRoadSpawnAngle( chosen.node, chosen.pos, origin - chosen.pos, ent )
+end
+
+local function UVPickRoadSpawnRandom( ent )
+	if not UVRoad_HasNetwork() then return end
+
+	local list = {} for _, node in pairs( UVRoad.Nodes ) do table.insert( list, node ) end
+	if #list == 0 then return end
+
+	local node = list[math.random( #list )]
+	local pos = UVRoadNodePos( node, ent ) if not pos then return end
+
+	return pos, UVRoadSpawnAngle( node, pos, nil, ent )
+end
+
+UVPursuitSpawnPending = UVPursuitSpawnPending or {}
+local UV_PURSUIT_SPAWN_RESERVE = 5
+
+local function UVPendingPursuitSpawns( suspect )
+	local pending = UVPursuitSpawnPending[suspect] if not pending then return 0 end
+	local now = CurTime()
+
+	for i = #pending, 1, -1 do if pending[i] <= now then table.remove( pending, i ) end end
+
+	if #pending == 0 then
+		UVPursuitSpawnPending[suspect] = nil return 0
+	end
+
+	return #pending
+end
+
+function UVReservePursuitSpawn( suspect )
+	if not IsValid( suspect ) then return end
+	UVPursuitSpawnPending[suspect] = UVPursuitSpawnPending[suspect] or {}
+
+	table.insert( UVPursuitSpawnPending[suspect], CurTime() + UV_PURSUIT_SPAWN_RESERVE )
+end
+
+function UVConsumePursuitSpawn( suspect )
+	local pending = UVPursuitSpawnPending[suspect] if not pending or #pending == 0 then return end
+	table.remove( pending, 1 ) if #pending == 0 then UVPursuitSpawnPending[suspect] = nil end
+end
+
+function UVPickBalancedPursuitSuspect()
+	local bestCount, tied
+
+	for _, suspect in pairs( UVWantedTableVehicle or {} ) do
+		local scope = UVGetScope( suspect )
+
+		if scope and scope.InPursuit and not scope.InCooldown then
+			local count = ( UVPursuitCount[suspect] or 0 ) + UVPendingPursuitSpawns( suspect )
+
+			if not tied or count < bestCount then
+				bestCount = count
+				tied = { suspect }
+
+			elseif count == bestCount then
+				table.insert( tied, suspect )
+
+			end
+		end
+	end
+
+	if not tied then return end return tied[math.random( #tied )]
+end
+
 --(Player, boolean)
 function UVAutoSpawn(ply, rhinoattack, helicopter, playercontrolled, posspecified, angles, disperse)
 	
@@ -518,6 +730,7 @@ function UVAutoSpawn(ply, rhinoattack, helicopter, playercontrolled, posspecifie
 	local uvnextclasstospawn
 	local enemylocation
 	local suspect
+	local distributedSuspect
 	local suspectvelocity = Vector(0,0,0)
 	-- local suspect = ply
 	-- if next(UVPotentialSuspects) ~= nil then
@@ -529,27 +742,50 @@ function UVAutoSpawn(ply, rhinoattack, helicopter, playercontrolled, posspecifie
 	-- 	enemylocation = (suspect:GetPos()+ (vector_up * 50))
 	-- end
 
-	if next(dvd.Waypoints) == nil then
+	local hasDV = dvd and dvd.Waypoints and next(dvd.Waypoints) ~= nil
+	local hasRoad = UVRoad_HasNetwork()
+
+	if not hasDV and not hasRoad then
 		net.Start("UV_OpenDVWarning")
 		net.Broadcast()
 		return
 	end
 
 	local waypointLookup = true
+	local roadSpawn = false
 
 	if next(UVPotentialSuspects) ~= nil then
 		local suspects = UVPotentialSuspects
 		local random_entry = math.random(#suspects)
-		suspect = UVGetRaceLeader() or suspects[random_entry]
+		if PursuitDistribute:GetBool() then distributedSuspect = UVPickBalancedPursuitSuspect() end
+		
+		suspect = distributedSuspect or UVGetRaceLeader() or suspects[random_entry]
 		
 		enemylocation = (suspect:GetPos() + Vector(0, 0, 50))
 		suspectvelocity = suspect:GetVelocity()
 	elseif not playercontrolled then
 		waypointLookup = false
-		uvspawnpointwaypoint = dvd.Waypoints[math.random(#dvd.Waypoints)]
-		uvspawnpoint = uvspawnpointwaypoint["Target"]
+		local roadPos, roadAng = UVPickRoadSpawnRandom( ply )
+		if roadPos then
+			uvspawnpoint = roadPos
+			uvspawnpointangles = roadAng
+			roadSpawn = true
+		else
+			uvspawnpointwaypoint = dvd.Waypoints[math.random(#dvd.Waypoints)]
+			uvspawnpoint = uvspawnpointwaypoint["Target"]
+		end
 	else
 		enemylocation = ply:GetPos() + Vector(0, 0, 50)
+	end
+
+	if waypointLookup and UVTargeting then
+		local roadPos, roadAng = UVPickRoadSpawn( enemylocation, suspectvelocity, not UVTargeting, suspect or ply )
+		if roadPos then
+			uvspawnpoint = roadPos
+			uvspawnpointangles = roadAng
+			roadSpawn = true
+			waypointLookup = false
+		end
 	end
 
 	if waypointLookup then
@@ -626,14 +862,16 @@ function UVAutoSpawn(ply, rhinoattack, helicopter, playercontrolled, posspecifie
 		end	
 	end
 
-	local neighbor = dvd.Waypoints[uvspawnpointwaypoint.Neighbors[math.random(#uvspawnpointwaypoint.Neighbors)]]
+	if not roadSpawn then
+		local neighbor = dvd.Waypoints[uvspawnpointwaypoint.Neighbors[math.random(#uvspawnpointwaypoint.Neighbors)]]
 
-	if neighbor then
-		local neighborpoint = neighbor["Target"]
-		local neighbordistance = neighborpoint - uvspawnpoint
-		uvspawnpointangles = neighbordistance:Angle()+Angle(0,180,0)
-	else
-		uvspawnpointangles = Angle(0,math.random(0,360),0)
+		if neighbor then
+			local neighborpoint = neighbor["Target"]
+			local neighbordistance = neighborpoint - uvspawnpoint
+			uvspawnpointangles = neighbordistance:Angle()+Angle(0,180,0)
+		else
+			uvspawnpointangles = Angle(0,math.random(0,360),0)
+		end
 	end
 
 	if helicopter then
@@ -713,6 +951,10 @@ function UVAutoSpawn(ply, rhinoattack, helicopter, playercontrolled, posspecifie
 	end
 	if angles then
 		uvspawnpointangles = angles
+	end
+
+	if distributedSuspect and not posspecified then
+		UVReservePursuitSpawn( distributedSuspect )
 	end
 	
 	--if not playercontrolled then
@@ -2779,12 +3021,18 @@ function UVAutoSpawnRacer()
 	local suspect
 	local suspectvelocity = Vector(0,0,0)
 
-	if next(dvd.Waypoints) == nil then
+	local hasDV = dvd and dvd.Waypoints and next(dvd.Waypoints) ~= nil
+	local hasRoad = UVRoad_HasNetwork()
+
+	if not hasDV and not hasRoad then
 		net.Start("UV_OpenDVWarning")
 		net.Broadcast()
 		return
 	end
 	
+	local roadSpawn = false
+	local waypointLookup = true
+
 	if next(UVPotentialSuspects) ~= nil then
 		local suspects = UVPotentialSuspects
 		local random_entry = math.random(#suspects)
@@ -2793,39 +3041,82 @@ function UVAutoSpawnRacer()
 		enemylocation = (suspect:GetPos() + Vector(0, 0, 50))
 		suspectvelocity = suspect:GetVelocity()
 	elseif not playercontrolled then
-		enemylocation = dvd.Waypoints[math.random(#dvd.Waypoints)]["Target"] + Vector(0, 0, 50)
+		if hasRoad then
+			local roadPos, roadAng = UVPickRoadSpawnRandom( ply )
+			if roadPos then
+				uvspawnpoint = roadPos
+				uvspawnpointangles = roadAng
+				roadSpawn = true
+				waypointLookup = false
+			end
+		end
+
+		if not roadSpawn then
+			if not hasDV then return end
+			enemylocation = dvd.Waypoints[math.random(#dvd.Waypoints)]["Target"] + Vector(0, 0, 50)
+		end
 	else
 		enemylocation = ply:GetPos() + Vector(0, 0, 50)
 	end
-	
-	local enemywaypoint = dvd.GetNearestWaypoint(enemylocation)
-	local waypointtable = {}
-	for k, v in ipairs(dvd.Waypoints) do
-		local Waypoint = v["Target"]
-		local distance = enemylocation - Waypoint
-		local vect = distance:GetNormalized()
-		local evectdot = vect:Dot(suspectvelocity)
-		if distance:LengthSqr() > 25000000 and v["Group"] == 0 then
-			table.insert(waypointtable, v)
+
+	if waypointLookup and hasRoad and isvector(enemylocation) then
+		local roadPos, roadAng = UVPickRoadSpawn( enemylocation, suspectvelocity, false, suspect or ply )
+		if roadPos then
+			uvspawnpoint = roadPos
+			uvspawnpointangles = roadAng
+			roadSpawn = true
+			waypointLookup = false
 		end
 	end
-	
-	if next(waypointtable) ~= nil then
-		uvspawnpointwaypoint = waypointtable[math.random(#waypointtable)]
-		uvspawnpoint = uvspawnpointwaypoint["Target"]
-	else
-		uvspawnpointwaypoint = dvd.Waypoints[math.random(#dvd.Waypoints)]
-		uvspawnpoint = uvspawnpointwaypoint["Target"]
+
+	if waypointLookup then
+		if not hasDV then
+			local roadPos, roadAng
+			if hasRoad then
+				roadPos, roadAng = UVPickRoadSpawnRandom( suspect or ply )
+			end
+			if roadPos then
+				uvspawnpoint = roadPos
+				uvspawnpointangles = roadAng
+				roadSpawn = true
+			else
+				net.Start("UV_OpenDVWarning")
+				net.Broadcast()
+				return
+			end
+		else
+			local enemywaypoint = dvd.GetNearestWaypoint(enemylocation)
+			local waypointtable = {}
+			for k, v in ipairs(dvd.Waypoints) do
+				local Waypoint = v["Target"]
+				local distance = enemylocation - Waypoint
+				local vect = distance:GetNormalized()
+				local evectdot = vect:Dot(suspectvelocity)
+				if distance:LengthSqr() > 25000000 and v["Group"] == 0 then
+					table.insert(waypointtable, v)
+				end
+			end
+
+			if next(waypointtable) ~= nil then
+				uvspawnpointwaypoint = waypointtable[math.random(#waypointtable)]
+				uvspawnpoint = uvspawnpointwaypoint["Target"]
+			else
+				uvspawnpointwaypoint = dvd.Waypoints[math.random(#dvd.Waypoints)]
+				uvspawnpoint = uvspawnpointwaypoint["Target"]
+			end
+		end
 	end
 
-	local neighbor = dvd.Waypoints[uvspawnpointwaypoint.Neighbors[math.random(#uvspawnpointwaypoint.Neighbors)]]
+	if not roadSpawn then
+		local neighbor = dvd.Waypoints[uvspawnpointwaypoint.Neighbors[math.random(#uvspawnpointwaypoint.Neighbors)]]
 
-	if neighbor then
-		local neighborpoint = neighbor["Target"]
-		local neighbordistance = neighborpoint - uvspawnpoint
-		uvspawnpointangles = neighbordistance:Angle()+Angle(0,180,0)
-	else
-		uvspawnpointangles = Angle(0,math.random(0,360),0)
+		if neighbor then
+			local neighborpoint = neighbor["Target"]
+			local neighbordistance = neighborpoint - uvspawnpoint
+			uvspawnpointangles = neighbordistance:Angle()+Angle(0,180,0)
+		else
+			uvspawnpointangles = Angle(0,math.random(0,360),0)
+		end
 	end
 	
 	if posspecified then
@@ -2835,14 +3126,29 @@ function UVAutoSpawnRacer()
 		uvspawnpointangles = angles
 	end
 	
-	local vehiclebase = UVRVehicleBase:GetInt()
+	local maxAllowedHeat = math.max(1, math.min(MAX_HEAT_LEVEL, MaxHeatLevel:GetInt()))
+	local minRacerHeat = math.Clamp(UVRMinHeat:GetInt(), 1, maxAllowedHeat)
+	local maxRacerHeat = math.Clamp(UVRMaxHeat:GetInt(), 1, maxAllowedHeat)
+	if minRacerHeat > maxRacerHeat then
+		minRacerHeat, maxRacerHeat = maxRacerHeat, minRacerHeat
+	end
+	local racerHeatLevel = math.random(minRacerHeat, maxRacerHeat)
+
+	local function ApplyRacerHeatLevel(vehicle)
+		vehicle.UVRacerHeatLevel = racerHeatLevel
+		if UVGetScope(vehicle) then
+			UVUpdateScope(vehicle, { Heat = racerHeatLevel })
+		end
+	end
+
+	local vehiclebase = math.Clamp(UVRVehicleBase:GetInt(), 1, 4)
+	local OverrideEnabled = UVRAssignRacers:GetBool()
+	local OverrideList = string.Trim(UVRRacers:GetString())
 	local availableracers = {}
 	local availableracer
 	local MEMORY = {}
 	
 	-- Override mode
-	local OverrideEnabled = GetConVar("unitvehicle_racer_assignracers"):GetBool()
-	local OverrideList = string.Trim(GetConVar("unitvehicle_racer_racers"):GetString())
 	local OverrideVehicles = string.Explode(" ", OverrideList)
 
 	if OverrideEnabled and #OverrideVehicles > 0 then
@@ -2862,6 +3168,7 @@ function UVAutoSpawnRacer()
 
 				-- Tag for AI
 				Ent.uvclasstospawnon = uvnextclasstospawn
+				ApplyRacerHeatLevel(Ent)
 				table.insert(UVVehicleInitializing, Ent)
 			end
 
@@ -2880,6 +3187,7 @@ function UVAutoSpawnRacer()
 				local Ent = simfphys.SpawnVehicle(Entity(1), SpawnPos, SpawnAng, vehicle.Model, vehicle.Class, class_name, vehicle)
 				if IsValid(Ent) then
 					Ent.uvclasstospawnon = uvnextclasstospawn
+					ApplyRacerHeatLevel(Ent)
 					table.insert(UVVehicleInitializing, Ent)
 				end
 			else
@@ -2904,6 +3212,7 @@ function UVAutoSpawnRacer()
 				Ent:Activate()
 
 				Ent.uvclasstospawnon = uvnextclasstospawn
+				ApplyRacerHeatLevel(Ent)
 				table.insert(UVVehicleInitializing, Ent)
 			else
 				PrintMessage(HUD_PRINTTALK, "HL2 Jeep vehicle '"..class_name.."' not found! Ensure that you have selected the correct vehicle base inside AI Racer Manager settings!")
@@ -2913,7 +3222,7 @@ function UVAutoSpawnRacer()
 		return -- skip the rest of the function
 	end
 
-	local AssignedRacers = string.Trim( GetConVar( 'unitvehicle_racer_racers' ):GetString() )
+	local AssignedRacers = OverrideList
 	local AssignedRacersStrings = string.Explode( " ", AssignedRacers )
 	
 	if vehiclebase == 4 then --LVS
@@ -2928,7 +3237,7 @@ function UVAutoSpawnRacer()
 		end
 		UVNoRacerNotify = nil
 		
-		if UVRAssignRacers:GetBool() then
+		if OverrideEnabled then
 			for k, v in pairs(saved_vehicles) do
 				local match
 				for _, string in pairs(AssignedRacersStrings) do
@@ -3039,6 +3348,7 @@ function UVAutoSpawnRacer()
 			end
 
 			createdEntities[id].uvclasstospawnon = uvnextclasstospawn
+			ApplyRacerHeatLevel(createdEntities[id])
 			CopyRacerPursuitTechSettings(createdEntities[id], MEMORY)
 
 			table.insert(UVVehicleInitializing, createdEntities[id])
@@ -3064,7 +3374,7 @@ function UVAutoSpawnRacer()
 		end
 		UVNoRacerNotify = nil
 		
-		if UVRAssignRacers:GetBool() then
+		if OverrideEnabled then
 			for k, v in pairs(saved_vehicles) do
 				local match
 				for _, string in pairs(AssignedRacersStrings) do
@@ -3175,6 +3485,7 @@ function UVAutoSpawnRacer()
 			end
 
 			createdEntities[id].uvclasstospawnon = uvnextclasstospawn
+			ApplyRacerHeatLevel(createdEntities[id])
 			CopyRacerPursuitTechSettings(createdEntities[id], MEMORY)
 
 			table.insert(UVVehicleInitializing, createdEntities[id])
@@ -3202,7 +3513,7 @@ function UVAutoSpawnRacer()
 		end
 		UVNoRacerNotify = nil
 		
-		if UVRAssignRacers:GetBool() then
+		if OverrideEnabled then
 			for k, v in pairs(saved_vehicles) do
 				local match
 				for _, string in pairs(AssignedRacersStrings) do
@@ -3447,6 +3758,7 @@ function UVAutoSpawnRacer()
 		
 		
 		Ent.uvclasstospawnon = uvnextclasstospawn
+		ApplyRacerHeatLevel(Ent)
 		CopyRacerPursuitTechSettings(Ent, MEMORY)
 
 		table.insert(UVVehicleInitializing, Ent)
@@ -3463,7 +3775,7 @@ function UVAutoSpawnRacer()
 		end
 		UVNoRacerNotify = nil
 		
-		if UVRAssignRacers:GetBool() then
+		if OverrideEnabled then
 			for k, v in pairs(saved_vehicles) do
 				local match
 				for _, string in pairs(AssignedRacersStrings) do
@@ -3581,6 +3893,7 @@ function UVAutoSpawnRacer()
 		end)
 		
 		Ent.uvclasstospawnon = uvnextclasstospawn
+		ApplyRacerHeatLevel(Ent)
 		CopyRacerPursuitTechSettings(Ent, MEMORY)
 
 		table.insert(UVVehicleInitializing, Ent)

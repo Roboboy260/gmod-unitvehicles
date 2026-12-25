@@ -250,6 +250,26 @@ function UVFormLeaderboard(racers, overrideVehicle)
 	return sorted_table, leaderboardLines
 end
 
+if CLIENT then
+	local frame, racers, sorted_table, string_array, positions
+
+	function UVGetFrameLeaderboard()
+		local participants = UVHUDRaceInfo.Participants
+
+		if frame ~= FrameNumber() or racers ~= participants then
+			frame, racers = FrameNumber(), participants
+			sorted_table, string_array = UVFormLeaderboard(participants)
+			positions = {}
+
+			if string_array then
+				for i, v in ipairs(sorted_table) do positions[v.vehicle] = i end
+			end
+		end
+
+		return sorted_table, string_array, positions
+	end
+end
+
 UVRaceList = {}
 
 if SERVER then	
@@ -766,6 +786,9 @@ if SERVER then
 		vehicle.streetraceinfraction = nil
 	end
 
+	UVRaceStartHoldSupported = true -- the "UVRaceStartHold" hook below exists
+	UVRaceStartHoldMax = UVRaceStartHoldMax or 30
+
 	function UVRaceStart( laps ) --Start procedure
 		if #UVRaceCurrentParticipants == 0 then
 			UVRaceEnd()
@@ -841,20 +864,56 @@ if SERVER then
 		net.WriteTable( UVRaceTable )
 		net.Broadcast()
 
-		timer.Create( "uvrace_start", 1, starttimer, function()
-			local time = timer.RepsLeft( "uvrace_start" )
+		--[[
+			Start timer override: other add-ons can keep the countdown on GET READY for longer,
+			e.g. while an intro camera plays and blends back to the car. Return true from the
+			"UVRaceStartHold" hook (args: participants, seconds held so far) to hold. It holds on
+			stage 6, before 5, because some HUDs (Carbon) start their 3-2-1 animation at 5; while
+			held, stage 6 is re-sent once a second so the HUDs keep their GET READY text up. The
+			countdown carries on as soon as no hook holds it, and never holds longer than
+			UVRaceStartHoldMax seconds. With nothing holding it runs exactly as before: 7..0 once a
+			second, GO at 1.
+		]]--
+		local lastSent = CurTime()
+		local function SendTime( t )
+			lastSent = CurTime()
 			for _, vehicle in pairs( UVRaceCurrentParticipants ) do
 				local driver = UVGetDriver( vehicle )
 				if driver then
 					net.Start( "uvrace_start" )
-					net.WriteInt( time, 11 )
+					net.WriteInt( t, 11 )
 					net.Send( driver )
 				end
 			end
+		end
+
+		UVRaceCountdownStart = CurTime()
+		local time = starttimer
+		local nextTick = CurTime() + 1
+		local holdStart
+		timer.Create( "uvrace_start", 0.1, 0, function()
+			local now = CurTime()
+			if now < nextTick then return end
+
+			if time - 1 == 5 then -- the next tick starts the 3-2-1
+				holdStart = holdStart or now
+				local held = now - holdStart
+				if held < ( UVRaceStartHoldMax or 30 ) and hook.Run( "UVRaceStartHold", UVRaceCurrentParticipants, held ) == true then
+					-- checked again every 0.1 s, so the countdown follows the release right away
+					if now - lastSent >= 1 then SendTime( time ) end
+					return
+				end
+				nextTick = now
+			end
+
+			nextTick = nextTick + 1
+			time = time - 1
+			SendTime( time )
 			if time == 1 then
 				UVRaceBegin()
 				UVCounterActive = false
 			end
+			if time <= 0 then timer.Remove( "uvrace_start" ) end
 		end)
 
 	end
@@ -866,7 +925,8 @@ if SERVER then
 			vehicle:PhysWake()
 			if vehicle.PursuitTech then
 				for i, v in pairs(vehicle.PursuitTech) do
-					v.LastUsed = CurTime()
+					v.LastUsed = -math.huge
+					v.CooldownStarted = CurTime()
 					UVReplicatePT( vehicle, i )
 				end
 			end
@@ -951,6 +1011,8 @@ if SERVER then
 		if timer.Exists("uvrace_start") then
 			timer.Remove("uvrace_start")
 		end
+
+		timer.Remove("UVRaceFinishCountdown")
 
 		if timer.Exists("uvrace_startpursuit") then
 			timer.Remove("uvrace_startpursuit")
@@ -1046,9 +1108,18 @@ if SERVER then
 	end
 
 	net.Receive("UVRace_BeginEndCountdown", function(len, ply)
-		if UVHUDRaceFinishCountdownStarted then return end
+		if not UVRaceInProgress or timer.Exists("UVRaceFinishCountdown") then return end
 
-		timer.Create("UVRaceFinishCountdown", GetConVar("unitvehicle_racednftimer"):GetInt(), 1, function()
+		local duration = UVRaceDNFTimer:GetInt()
+		if duration <= 0 then return end
+
+		local hasFinisher = false
+		for _, array in pairs(UVRaceTable['Participants'] or {}) do
+			if array.Finished then hasFinisher = true break end
+		end
+		if not hasFinisher then return end
+
+		timer.Create("UVRaceFinishCountdown", duration, 1, function()
 			UVRaceEnd()
 			
 			timer.Simple(0, function() -- Delay slightly to avoid conflict
@@ -1058,13 +1129,6 @@ if SERVER then
 		end)
 	end)
 	
-	net.Receive("UVRace_StopEndCountdown", function(len, ply)
-		if timer.Exists("UVRaceFinishCountdown") then
-			timer.Remove("UVRaceFinishCountdown")
-		end
-		
-	end)
-
 	hook.Add("player_activate", "UVRaceArrayInit", function( data )
 
 		local id = data.userid
@@ -1414,7 +1478,7 @@ if SERVER then
 
 		
 		for v, _ in pairs( UVUnitVehicles ) do
-			if IsValid(v) then
+			if IsValid(v) and not UVGetDriver( v ) then
 				v:Remove()
 			end
 		end
@@ -2411,7 +2475,7 @@ else -- CLIENT stuff
 	end)
 
 	net.Receive("uvresetcountdown", function()
-		local time_left = net.ReadInt(16)
+		local time_left = net.ReadFloat()
 
 		UVHUD_AddTimedBar( "reset", time_left, "uv.resetting", 10, string.format( UVString("uv.chase.select.spawning.cooldown2"), UVReplaceKeybinds( "[key:unitvehicle_keybind_resetposition]", "Big" ) ) )
 	end)
@@ -2448,9 +2512,6 @@ else -- CLIENT stuff
 
 		UVWorldCountdown = nil
 		hook.Remove("HUDPaint", "UV_Countdown_World")
-
-		net.Start("UVRace_StopEndCountdown")
-		net.SendToServer()
 
 		if UVPlayingRace then
 			UVPlayingRace = false
@@ -3115,7 +3176,7 @@ else -- CLIENT stuff
 		end
 
 		--UVHUDRace = true;
-		local sorted_table, string_array = UVFormLeaderboard(UVHUDRaceInfo['Participants'])
+		local sorted_table, string_array = UVGetFrameLeaderboard()
 
 		UVHUDRaceCurrentParticipants = 0
 
@@ -3134,7 +3195,7 @@ else -- CLIENT stuff
 		-- used by checkpoint entities
 		UVHUDRaceCurrentCheckpoint = checkpoint_count
 
-		for _, v in pairs( ents.FindByClass("uvrace_checkpoint") ) do
+		for _, v in pairs( UVGetCheckpoints() ) do
 			if not UVHUDRaceInfo.Info.VisibleCheckpoints then
 				if GMinimap then
 					v.blip.alpha = 0
@@ -3364,6 +3425,7 @@ else -- CLIENT stuff
 		if not ShouldShowRacerHUD() then return end
 
 		local h, w = ScrH(), ScrW()
+		local lw = UV_GetW() -- 16:9-limited width for sizes, so the panel doesn't stretch on ultrawide
 
 		local alpha = 255
 		
@@ -3371,23 +3433,23 @@ else -- CLIENT stuff
 
 		surface.SetDrawColor(0, 0, 0, alpha)
 		surface.SetMaterial( UVMaterials["BACKGROUND_CARBON_FILLED"] )
-		surface.DrawTexturedRect(w - w * 0.3, h * 0.05, w * 0.3, h * (0.03 * 3))
+		surface.DrawTexturedRect(w - lw * 0.3, h * 0.05, lw * 0.3, h * (0.03 * 3))
 
-		draw.SimpleTextOutlined( UVString("uv.prerace.details"), "UVFont5UI", w * 0.99, h * 0.065, Color(255, 255, 0, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
+		draw.SimpleTextOutlined( UVString("uv.prerace.details"), "UVFont5UI", w - lw * 0.01, h * 0.065, Color(255, 255, 0, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
 
-		draw.SimpleTextOutlined( string.format( UVString("uv.prerace.name"), UVRace_CurrentTrackName ), "UVFont5Shadow", w * 0.99, h * 0.095, Color(255, 255, 255, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
+		draw.SimpleTextOutlined( string.format( UVString("uv.prerace.name"), UVRace_CurrentTrackName ), "UVFont5Shadow", w - lw * 0.01, h * 0.095, Color(255, 255, 255, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
 		
 		-- draw.SimpleTextOutlined( string.format( UVString("uv.race.invite.host"), UVRace_CurrentTrackHost ), "UVFont5Shadow", w * 0.99, h * 0.1225, Color(255, 255, 255, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
 		
-		draw.SimpleTextOutlined( string.format( UVString("uv.prerace.slotsavailable"), #slots - #UVRace_RacerList, #slots ), "UVFont5Shadow", w * 0.99, h * 0.1225, Color(255, 255, 255, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
+		draw.SimpleTextOutlined( string.format( UVString("uv.prerace.slotsavailable"), #slots - #UVRace_RacerList, #slots ), "UVFont5Shadow", w - lw * 0.01, h * 0.1225, Color(255, 255, 255, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
 
-		local cardW, cardH = w * 0.15, h * 0.0325
+		local cardW, cardH = lw * 0.15, h * 0.0325
 		local cardsPerColumn = 10
 		local spacing = 2
 		local blink = 255 * math.abs(math.sin(RealTime() * 3))
 
 		if #UVRace_RacerList > #ents.FindByClass("uvrace_spawn") then
-			draw.SimpleTextOutlined( string.format(UVString("uv.race.invite.toomany"), #UVRace_RacerList, #slots ), "UVFont5Shadow", w * 0.99, h * 0.5, Color(255, blink, blink, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
+			draw.SimpleTextOutlined( string.format(UVString("uv.race.invite.toomany"), #UVRace_RacerList, #slots ), "UVFont5Shadow", w - lw * 0.01, h * 0.5, Color(255, blink, blink, alpha), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, alpha) )
 		end
 
 		if UVRace_RacerList and #UVRace_RacerList > 0 then
@@ -3456,9 +3518,9 @@ else -- CLIENT stuff
 					racername = racername .. " (AI)"
 				end
 
-				draw.SimpleText(UVString(statusstr), "UVMostWantedLeaderboardFont2", x + (w * 0.145), y, clr, TEXT_ALIGN_RIGHT)
-				draw.SimpleText(racername, "UVMostWantedLeaderboardFont2", x + (w * 0.001), y, Color(255,255,255), TEXT_ALIGN_LEFT)
-				draw.SimpleText(vehname or "...", "UVMostWantedLeaderboardFont2", x + (w * 0.001), y + 15, Color(200,200,200), TEXT_ALIGN_LEFT)
+				draw.SimpleText(UVString(statusstr), "UVMostWantedLeaderboardFont2", x + (lw * 0.145), y, clr, TEXT_ALIGN_RIGHT)
+				draw.SimpleText(racername, "UVMostWantedLeaderboardFont2", x + (lw * 0.001), y, Color(255,255,255), TEXT_ALIGN_LEFT)
+				draw.SimpleText(vehname or "...", "UVMostWantedLeaderboardFont2", x + (lw * 0.001), y + 15, Color(200,200,200), TEXT_ALIGN_LEFT)
 			end
 		end
 	end)
@@ -3472,7 +3534,7 @@ else -- CLIENT stuff
 		local now = CurTime()
 		local w, h = ScrW(), ScrH()
 		local totalHeight = h * 0.125
-		local totalWidth = w * 0.5
+		local totalWidth = UV_GetW() * 0.5 -- 16:9-limited so it doesn't stretch on ultrawide
 		local barHeight, barWidth, alpha = 0, 0, 0
 
 		local state = UVRaceCinematicOverlay.state
@@ -3615,11 +3677,11 @@ else -- CLIENT stuff
 			local cardsPerRow = 3
 			local maxCards = 30
 
-			local cardW = w * 0.15
+			local cardW = UV_GetW() * 0.15
 			local cardH = h * 0.0325
 			local spacing = 2
 
-			local partX = w * 0.455
+			local partX = UV_GetW() * 0.455
 			local startX = w - barWidth + partX - (cardW * cardsPerRow + spacing * 3)
 
 			local startY = h * 0.2
@@ -3711,7 +3773,7 @@ else -- CLIENT stuff
 
 		-- Draw Square Info, simplified version
 		if UVRaceCinematicOverlay.squares then
-			local baseX = w * 0.485
+			local baseX = UV_GetW() * 0.485 -- relative to barWidth, which is 16:9-limited
 			local baseY = h * 0.215
 			local lineSpacing = h * 0.04
 			

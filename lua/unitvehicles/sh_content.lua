@@ -5,31 +5,39 @@ UVWorkshopPriority = CreateConVar("unitvehicle_workshoppriority", 1, {FCVAR_ARCH
 local WS_CONTENT_ROOT = "data_static/uv_import/"
 local LOCAL_CONTENT_ROOT = "unitvehicles/"
 
-local REPLICATION_BATCH_SIZE = 50
-local REPLICATION_DELAY = 0.1
-local REPLICATED_FILES = {
-    ['drivermodels'] = true,
-    ['glide>>units'] = true,
-    ['glide>>traffic'] = true,
-    ['glide>>racers'] = true,
-    ['lvs>>units'] = true,
-    ['lvs>>traffic'] = true,
-    ['lvs>>racers'] = true,
-    ['prop_vehicle_jeep>>units'] = true,
-    ['prop_vehicle_jeep>>traffic'] = true,
-    ['prop_vehicle_jeep>>racers'] = true,
-    ['simfphys>>units'] = true,
-    ['simfphys>>traffic'] = true,
-    ['simfphys>>racers'] = true,
-    ['pursuitbreakers>>' .. game.GetMap()] = true,
-    ['roadblocks>>' .. game.GetMap()] = true,
-    ['repairshops>>' .. game.GetMap()] = true,
-    -- ['races>>' .. game.GetMap()] = true, Race replication is handled by race handler since client doesn't really have a use for the file list ...
+UVContent.Files = {}
+UVContent.Settings = {
+    REPLICATION_BATCH_SIZE = 50,
+    REPLICATION_DELAY = 0.1,
+    REPLICATED_FILES = {
+        ['drivermodels'] = true,
+        ['glide>>units'] = true,
+        ['glide>>traffic'] = true,
+        ['glide>>racers'] = true,
+        ['lvs>>units'] = true,
+        ['lvs>>traffic'] = true,
+        ['lvs>>racers'] = true,
+        ['prop_vehicle_jeep>>units'] = true,
+        ['prop_vehicle_jeep>>traffic'] = true,
+        ['prop_vehicle_jeep>>racers'] = true,
+        ['simfphys>>units'] = true,
+        ['simfphys>>traffic'] = true,
+        ['simfphys>>racers'] = true,
+        ['pursuitbreakers>>' .. game.GetMap()] = true,
+        ['roadblocks>>' .. game.GetMap()] = true,
+        ['repairshops>>' .. game.GetMap()] = true,
+        -- ['races>>' .. game.GetMap()] = true, Race replication is handled by race handler since client doesn't really have a use for the file list ...
+    }
 }
 
 local ReplicationQueue = {}
 
 local load_queue = {}
+
+local function sanitizeInput( ... )
+    local args = { ... } for i, v in ipairs( args ) do args[i] = string.lower( v ) end
+    return unpack( args )
+end
 
 local function scanFolder( folder, ptrTable, searchType )
     local files, subfolders = file.Find( folder .. "*", searchType )
@@ -40,7 +48,7 @@ local function scanFolder( folder, ptrTable, searchType )
             -- Remove same-named lower-priority entries so the stack has one winner per filename
             if searchType == prioSearchType then
                 for i, v in ipairs( ptrTable ) do
-                    if v.file == file then
+                    if v.file == string.lower( file ) then
                         table.remove( ptrTable, i )
                         break
                     end
@@ -48,8 +56,8 @@ local function scanFolder( folder, ptrTable, searchType )
             end
 
             table.insert( ptrTable, {
-                file = file,
-                path = folder .. file,
+                file = string.lower( file ),
+                path = string.lower( folder .. file ),
                 searchType = searchType
             } )
         end
@@ -59,7 +67,7 @@ local function scanFolder( folder, ptrTable, searchType )
             if not ptrTable[subfolder] then
                 ptrTable[subfolder] = {}
             end
-            scanFolder( folder .. subfolder .. "/", ptrTable[subfolder], searchType )
+            scanFolder( string.lower( folder .. subfolder .. "/" ), ptrTable[subfolder], searchType )
         end
     end
 
@@ -86,7 +94,7 @@ if SERVER then
         MsgC(Color(0,255,0), "\n[Unit Vehicles] Mounting workshop content...\n")
 
         for _, folder in ipairs( wsContentFolders ) do
-            scanFolder( WS_CONTENT_ROOT .. folder .. "/uvdata/", UVContent, "GAME" )
+            scanFolder( string.lower( WS_CONTENT_ROOT .. folder .. "/uvdata/" ), UVContent.Files, "GAME" )
             MsgC(Color(0,255,0), "\tMounted workshop content: " .. folder .. "\n")
         end
     end
@@ -94,7 +102,7 @@ if SERVER then
     local function mountLocal()
         MsgC(Color(0,255,0), "\n[Unit Vehicles] Mounting local content...\n")
 
-        scanFolder( LOCAL_CONTENT_ROOT, UVContent, "DATA" )
+        scanFolder( LOCAL_CONTENT_ROOT, UVContent.Files, "DATA" )
     end
 
     if UVWorkshopPriority:GetBool() then
@@ -144,7 +152,7 @@ elseif CLIENT then
 end
 
 local function getStack( path )
-    local stack = UVContent
+    local stack = UVContent.Files
     local hay = string.Explode( ">>", path )
     local needle = hay[#hay]
 
@@ -197,7 +205,7 @@ local function sendContentInBatch(ply, data, path)
         if sent > #data then return end
 
         local startNeedle = sent
-        local endNeedle = math.min( startNeedle + REPLICATION_BATCH_SIZE, #data )
+        local endNeedle = math.min( startNeedle + UVContent.Settings.REPLICATION_BATCH_SIZE, #data )
 
         local batch = {
             [1] = path,
@@ -209,7 +217,7 @@ local function sendContentInBatch(ply, data, path)
         end
 
         network_AddContent( batch, ply )
-        timer.Simple( REPLICATION_DELAY, function() SendBatch(endNeedle + 1) end )
+        timer.Simple( UVContent.Settings.REPLICATION_DELAY, function() SendBatch(endNeedle + 1) end )
     end
 
     SendBatch(1)
@@ -220,6 +228,8 @@ function UV_SendContent( ply, path )
 end
 
 function UV_GetFiles( path )
+    path = sanitizeInput( path )
+
     local files = {}
     local stack = getStack( path )
 
@@ -231,12 +241,16 @@ function UV_GetFiles( path )
 end
 
 function UV_GetFile( path, fileName )
+    path, fileName = sanitizeInput( path, fileName )
+
     return getFile( path, fileName )
 end
 
 -- Useless on client at the moment since the server doesn't send path info to clients
 -- Although I was thinking of sending some "isWorkshop" boolean flag to client, should we need to use something like this on client
 function UV_IsWorkshop( path, filename )
+    path, filename = sanitizeInput( path, filename )
+
     local file = getFile( path, filename )
     if not file then return end
 
@@ -244,6 +258,8 @@ function UV_IsWorkshop( path, filename )
 end
 
 function UV_LoadFile( path, fileName )
+    path, fileName = sanitizeInput( path, fileName )
+
     local fileEntry = getFile( path, fileName )
     if not fileEntry then return end
 
@@ -251,10 +267,9 @@ function UV_LoadFile( path, fileName )
 end
 
 function UV_AddFile( path, fileName, directory, searchType )
+    path, fileName, directory = sanitizeInput( path, fileName, directory )
+
     local stack = type( path ) == "string" and getStack( path ) or path
-    if CLIENT then
-        --print("Adding file to client", path, fileName, directory, searchType)
-    end
 
     -- We don't want to network the file if it's already in the stack (since we only send list of files to clients)
     -- We also don't need to change the stack if the file in stack already wins for the current priority mode
@@ -293,7 +308,7 @@ function UV_AddFile( path, fileName, directory, searchType )
 
     hook.Run( "UVContentEvent", "Add", path, fileName )
 
-    if SERVER and REPLICATED_FILES[path] and shouldNetwork then
+    if SERVER and UVContent.Settings.REPLICATED_FILES[path] and shouldNetwork then
         network_AddContent( {
             [1] = path,
             [2] = { fileName } 
@@ -302,6 +317,8 @@ function UV_AddFile( path, fileName, directory, searchType )
 end
 
 function UV_RemoveFile( path, fileName )
+    path, fileName = sanitizeInput( path, fileName )
+
     local stack = type( path ) == "string" and getStack( path ) or path
 
     local fileInfo = getFile( path, fileName )
@@ -323,7 +340,7 @@ function UV_RemoveFile( path, fileName )
 
     hook.Run( "UVContentEvent", "Remove", path, fileName )
 
-    if SERVER and REPLICATED_FILES[path] then
+    if SERVER and UVContent.Settings.REPLICATED_FILES[path] then
         network_RemoveContent( path, fileName, nil )
     end
 end
@@ -334,7 +351,7 @@ hook.Add( "player_activate", "UV_PlayerContentReplicator", function( data )
     local id = data.userid
     local ply = Player(id)
     
-    for path, _ in pairs( REPLICATED_FILES ) do
+    for path, _ in pairs( UVContent.Settings.REPLICATED_FILES ) do
         print('Replicating', path, 'for', ply:Nick())
         UV_SendContent( ply, path )
     end

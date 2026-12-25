@@ -69,7 +69,7 @@ if SERVER then
 	end
 
 	function ENT:Think()
-		if not IsValid(self.taggedobject) and self.tagged or self.batterylife < CurTime() or UVJammerDeployed then
+		if not IsValid(self.taggedobject) and self.tagged or self.batterylife < CurTime() or UVIsEntityJammed(self) then
 			self:DestroyDart()
 		end
 

@@ -178,6 +178,7 @@ UV_UI.racing.underground2.events = {
         end
         
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local curTime = CurTime()
             local fadeDuration = 0.2 -- seconds
             local fadeAlpha = 1
@@ -199,7 +200,7 @@ UV_UI.racing.underground2.events = {
             
             -- Main black background
             -- surface.SetDrawColor(0, 0, 0, 150)
-            -- surface.DrawRect(0, 0, w, h)
+            -- surface.DrawRect(bx, 0, bw, h)
             
             -- Draw rows and alternating backgrounds fully visible when revealed
             local startIndex = scrollOffset + 1
@@ -208,12 +209,12 @@ UV_UI.racing.underground2.events = {
             -- BG Element
             surface.SetDrawColor(255, 255, 255, math.floor(255 * fadeAlpha))
             surface.SetMaterial(UVMaterials["RESULTS_UG2_BG"])
-            surface.DrawTexturedRect(0, 0, w, h) -- Upper
+            surface.DrawTexturedRect(bx, 0, bw, h) -- Upper
             
             -- Gray BG Elements
             surface.SetDrawColor(196, 208, 151, math.floor(255 * fadeAlpha))
             surface.SetMaterial(UVMaterials["RESULTS_UG2_SHINE"])
-            surface.DrawTexturedRect(0, 0, w, h) -- Upper
+            surface.DrawTexturedRect(bx, 0, bw, h) -- Upper
             
             draw.SimpleText(UVString("uv.results.race.eventresults"), "UVFont", w * 0.05, h * 0.12, Color(196, 208, 151, math.floor(255 * fadeAlpha)), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
             draw.SimpleText(UVString("uv.results.race.name"), "UVFont", w * 0.1, h * 0.2025, Color(255, 255, 255, math.floor(255 * fadeAlpha)), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
@@ -228,7 +229,7 @@ UV_UI.racing.underground2.events = {
                 if entry.localPlayer then
                     surface.SetDrawColor(255, 255, 255, math.floor(200 * fadeAlpha))
                     surface.SetMaterial(UVMaterials["RESULTS_UG2_LP"])
-                    surface.DrawTexturedRect(0, yPos, w, h * 0.055) -- Upper
+                    surface.DrawTexturedRect(bx, yPos, bw, h * 0.055) -- Upper
                 end
                 
                 if entry.posText then
@@ -289,6 +290,7 @@ UV_UI.racing.underground2.events = {
                 end
             end
         end
+        UV_UI.AllowBleed(ResultPanel)
         
         function OK:DoClick()
 			hook.Remove("CreateMove", "JumpKeyCloseResults")

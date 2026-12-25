@@ -1,0 +1,65 @@
+{
+	"Name": "Full House",
+	"Description": "An advanced example: several goals, a time limit, evading at the end, an inline vehicle, a Unit preset, fixed multiplayer starts on one map and a console variable override.",
+	"Author": "Your Name",
+	"Series": "My Challenge Pack",
+	"SeriesOrder": 100,
+	"Order": 2,
+	"Heat": 3,
+	"MaxHeat": 4,
+	"TimeLimit": 420,
+	"RequireEvade": true,
+	"VehicleName": "Dodge Charger (Pack Edition)",
+	"Vehicle": {
+		"Class": "uv_chargerbeeuc",
+		"Skin": 2,
+		"Color": "230,230,230,255",
+		"Bodygroups": {
+			"0": 1,
+			"11": 2,
+			"12": 2,
+			"14": 1,
+			"15": 2,
+			"16": 2,
+			"17": 1
+		}
+	},
+	"Goals": [
+		{
+			"Type": "infractions",
+			"Target": 5
+		},
+		{
+			"Type": "tradepaint",
+			"Target": 4
+		},
+		{
+			"Type": "costtostate",
+			"Target": 30000
+		}
+	],
+	"Spawns": {
+		"gm_yourmap": [
+			{
+				"Pos": "[1200 -350 64]",
+				"Ang": "{0 90 0}"
+			},
+			{
+				"Pos": "[1450 -350 64]",
+				"Ang": "{0 90 0}"
+			},
+			{
+				"Pos": "[1200 -850 64]",
+				"Ang": "{0 90 0}"
+			},
+			{
+				"Pos": "[1450 -850 64]",
+				"Ang": "{0 90 0}"
+			}
+		]
+	},
+	"ConVars": {
+		"unitvehicle_neverevade": "0"
+	},
+	"UnitPreset": "Default Lite"
+}

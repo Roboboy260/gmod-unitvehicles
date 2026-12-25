@@ -3,6 +3,36 @@ if SERVER then return end
 local PURSUIT_TECH_TYPES = {}
 local UV_PT = {}
 
+local function IsLocalPlayerName(name)
+    local ply = LocalPlayer()
+    return IsValid(ply) and name == ply:Nick()
+end
+
+local function GetTargetName(name)
+    if isstring(name) and name ~= "" then
+        return UVString(name)
+    end
+
+    return UVString("UNKNOWN")
+end
+
+local function FormatMultiTargetName(target)
+    local targets = istable(target) and target or {}
+    local firstName = targets[1]
+
+    if not isstring(firstName) or firstName == "" then
+        firstName = "UNKNOWN"
+    end
+
+    local display = UVString(firstName)
+    local extraCount = math.max(#targets - 1, 0)
+    if extraCount > 0 then
+        display = string.format("%s (+%d)", UVString(firstName), extraCount)
+    end
+
+    return display
+end
+
 --
 
 UV_PT.Killswitch = {
@@ -133,11 +163,9 @@ UV_PT.ESF = {
         })
     end,
     Deactivate = function(tbl)
-        local userString = "ESF Deactivated!"
-
-        -- UV_UI.general.events.CenterNotification({
-            -- text = UVString( userString ),
-        -- })
+        UV_UI.general.events.CenterNotification({
+            text = UVString("uv.ptech.esf.deactivated"),
+        })
     end,
     Hit = function(tbl)
         local displayMe = false
@@ -153,16 +181,16 @@ UV_PT.ESF = {
         })
     end,
     Counter = function(tbl)
-        local displayMe = false
-        if tbl.User == LocalPlayer():Nick() then
-            displayMe = true
-        end
-
-        local userString = "You ESF-countered %s!"
-        local targetString = "%s countered your ESF!"
+        local displayMe = IsLocalPlayerName(tbl.User)
+        local userString = "uv.ptech.esf.countered"
+        local targetString = "uv.ptech.esf.countered.you"
+        local otherName = displayMe and tbl.Target or tbl.User
 
         UV_UI.general.events.CenterNotification({
-            text = string.format( (displayMe and UVString( userString )) or UVString( targetString ), (displayMe and UVString( tbl.Target )) or UVString( tbl.User )),
+            text = string.format(
+                UVString(displayMe and userString or targetString),
+                GetTargetName(otherName)
+            ),
         })
     end
 }
@@ -188,29 +216,12 @@ UV_PT.Jammer = {
 }
 UV_PT.Shockwave = {
     Hit = function(tbl)
-        local displayMe = false
-        if tbl.User == LocalPlayer():Nick() then
-            displayMe = true
-        end
+        local displayMe = IsLocalPlayerName(tbl.User)
 
 		local userString = "uv.ptech.shockwave.hit"
 		local targetString = "uv.ptech.shockwave.hit.you"
 
-        local display = nil
-
-        if displayMe then
-            local targets = tbl.Target or {}
-		    local firstName = targets[1] or "UNKNOWN"
-		    local extraCount = #targets - 1
-
-		-- Build name string: "Name" or "Name (+X)"
-		    display = UVString( firstName )
-		    if extraCount > 0 then
-			    display = string.format("%s (+%d)", UVString( firstName ), extraCount)
-		    end
-        else
-            display = UVString( tbl.User )
-        end
+        local display = displayMe and FormatMultiTargetName(tbl.Target) or GetTargetName(tbl.User)
 
 		-- Format text with nameDisplay
 		local formattedText = string.format(
@@ -241,29 +252,12 @@ UV_PT.Spikestrip = {
         })
     end,
     Hit = function(tbl)
-        local displayMe = false
-        if tbl.User == LocalPlayer():Nick() then
-            displayMe = true
-        end
+        local displayMe = IsLocalPlayerName(tbl.User)
 
 		local userString = "uv.ptech.spikes.hit"
         local targetString = "uv.ptech.spikes.hit.you"
 
-        local display = nil
-
-        if displayMe then
-            local targets = tbl.Target or {}
-		    local firstName = targets[1] or "UNKNOWN"
-		    local extraCount = #targets - 1
-
-		-- Build name string: "Name" or "Name (+X)"
-		    display = UVString( firstName )
-		    if extraCount > 0 then
-			    display = string.format("%s (+%d)", UVString( firstName ), extraCount)
-		    end
-        else
-            display = UVString( tbl.User )
-        end
+        local display = displayMe and FormatMultiTargetName(tbl.Target) or GetTargetName(tbl.User)
 
 		-- Format text with nameDisplay
 		local formattedText = string.format(
@@ -344,6 +338,8 @@ UV_PT.EMP = {
         local user = tbl[1]
         local target = tbl[2]
 
+        if not istable(user) or not istable(target) then return end
+
         local carEntIndex = user[1]
         local carCreationID = user[2]
         local carCallsign = user[3]
@@ -352,11 +348,13 @@ UV_PT.EMP = {
         local targetCreationID = target[2]
         local targetCallsign = target[3]
 
-        local target = Entity( targetEntIndex )
-        if not IsValid( target ) then return end
+        local targetEntity = Entity( targetEntIndex )
+        if not IsValid( targetEntity ) then return end
+        if targetEntity:GetCreationID() ~= targetCreationID then return end
 
-        local targetCreationID = target:GetCreationID()
-        if targetCreationID ~= targetCreationID then return end
+        local sourceEntity = Entity( carEntIndex )
+        if not IsValid( sourceEntity ) then return end
+        if sourceEntity:GetCreationID() ~= carCreationID then return end
 
         UVEMPLockingStart = nil
         UVEMPLockingTarget = nil
@@ -370,7 +368,7 @@ UV_PT.EMP = {
             userString = userString .. ".you"
         end
 
-        target:EmitSound( "gadgets/emp/fire.wav", 75, 100, 1, CHAN_STATIC )
+        targetEntity:EmitSound( "gadgets/emp/fire.wav", 75, 100, 1, CHAN_STATIC )
 
         userString = UVString( userString )
         UV_UI.general.events.CenterNotification({
@@ -396,6 +394,8 @@ UV_PT.EMP = {
         local user = tbl[1]
         local target = tbl[2]
 
+        if not istable(user) or not istable(target) then return end
+
         local carEntIndex = user[1]
         local carCreationID = user[2]
         local carCallsign = user[3]
@@ -407,9 +407,7 @@ UV_PT.EMP = {
 
         local target = Entity( targetEntIndex )
         if not IsValid( target ) then return end
-
-        local targetCreationID = target:GetCreationID()
-        if targetCreationID ~= targetCreationID then return end
+        if target:GetCreationID() ~= targetCreationID then return end
 
         local user = Entity( carEntIndex )
         if not IsValid( user ) then return end
@@ -439,29 +437,12 @@ UV_PT.EMP = {
 }
 UV_PT.ShockRam = {
     Hit = function(tbl)
-        local displayMe = false
-        if tbl.User == LocalPlayer():Nick() then
-            displayMe = true
-        end
+        local displayMe = IsLocalPlayerName(tbl.User)
 		
 		local userString = "uv.ptech.shockram.hit"
 		local targetString = "uv.ptech.shockram.hit.you"
 
-        local display = nil
-
-        if displayMe then
-            local targets = tbl.Target or {}
-		    local firstName = targets[1] or "UNKNOWN"
-		    local extraCount = #targets - 1
-
-		-- Build name string: "Name" or "Name (+X)"
-		    display = UVString( firstName )
-		    if extraCount > 0 then
-			    display = string.format("%s (+%d)", UVString( firstName ), extraCount)
-		    end
-        else
-            display = UVString( tbl.User )
-        end
+        local display = displayMe and FormatMultiTargetName(tbl.Target) or GetTargetName(tbl.User)
 
 		-- Format text with nameDisplay
 		local formattedText = string.format(

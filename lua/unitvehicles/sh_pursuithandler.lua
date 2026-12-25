@@ -303,7 +303,7 @@ end
 
 function UV_IsInCooldown( target )
 	local scope = UVGetScope( target )
-	return UVEnemyEscaping or ( scope and scope.InCooldown )
+	return scope and scope.InCooldown
 end
 
 function UV_InitiatePursuit( target )
@@ -421,6 +421,12 @@ function PopulatePursuitFilePaths( theme )
 end
 --print("hhahahaha")
 
+local function getRandomHeatTrack( heatArray )
+	if not istable( heatArray ) then return math.random( 1, MAX_HEAT_LEVEL ) end
+	local indexes = table.GetKeys( heatArray ) if #indexes == 0 then return math.random( 1, MAX_HEAT_LEVEL ) end
+	return indexes[math.random( 1, #indexes )]
+end
+
 function UVSoundHeat(heatlevel)
 	if not PlayMusic:GetBool() then return end
 	if (not RacingMusicPriority:GetBool()) and RacingMusic:GetBool() and UVHUDDisplayRacing then return end
@@ -431,6 +437,8 @@ function UVSoundHeat(heatlevel)
 		timer.Remove("UVPursuitThemeReplay")
 	end
 
+	local theme = PursuitTheme:GetString()
+
 	heatlevel = heatlevel or 1
 
 	local _lastheatlevel = lastHeatlevel
@@ -440,7 +448,7 @@ function UVSoundHeat(heatlevel)
 			heatlevel = UVSelectedHeatTrack
 			_lastheatlevel = UVLastHeatLevel or 1
 		else
-			heatlevel = math.random( 1, MAX_HEAT_LEVEL )
+			heatlevel = getRandomHeatTrack( PursuitFilePathsTable[theme].heat )
 		end
 	end
 
@@ -450,8 +458,6 @@ function UVSoundHeat(heatlevel)
 
 	heatlevel = tostring(heatlevel)
 	_lastheatlevel = tostring(_lastheatlevel)
-
-	local theme = PursuitTheme:GetString()
 
 	local soundtable
 
@@ -601,7 +607,7 @@ function UVSoundBusting(heatlevel)
 		if PursuitThemePlayRandomHeatType:GetString() == "everyminutes" then
 			heatlevel = UVSelectedHeatTrack
 		else
-			heatlevel = math.random( 1, MAX_HEAT_LEVEL )
+			heatlevel = getRandomHeatTrack( PursuitFilePathsTable[theme].busting )
 		end
 	end
 
@@ -666,7 +672,7 @@ function UVSoundCooldown(heatlevel)
 		if PursuitThemePlayRandomHeatType:GetString() == "everyminutes" then
 			heatlevel = UVSelectedHeatTrack
 		else
-			heatlevel = math.random( 1, MAX_HEAT_LEVEL )
+			heatlevel = getRandomHeatTrack( PursuitFilePathsTable[theme].cooldown )
 		end
 	end
 
@@ -733,7 +739,7 @@ function UVSoundBusted(heatlevel)
 		if PursuitThemePlayRandomHeatType:GetString() == "everyminutes" then
 			heatlevel = UVSelectedHeatTrack
 		else
-			heatlevel = math.random( 1, MAX_HEAT_LEVEL )
+			heatlevel = getRandomHeatTrack( PursuitFilePathsTable[theme].busted )
 		end
 	end
 
@@ -790,7 +796,7 @@ function UVSoundEscaped(heatlevel)
 		if PursuitThemePlayRandomHeatType:GetString() == "everyminutes" then
 			heatlevel = UVSelectedHeatTrack
 		else
-			heatlevel = math.random( 1, MAX_HEAT_LEVEL )
+			heatlevel = getRandomHeatTrack( PursuitFilePathsTable[theme].escaped )
 		end
 	end
 
@@ -1119,7 +1125,14 @@ HEAT_DEFAULTS = {
 
 local PRESET_MAP = {
 	['uvunitmanager'] = {},
-	['uvpursuittech'] = {}
+	['uvpursuittech'] = {},
+	['uvracermanager'] = {
+		['unitvehicle_racer_vehiclebase'] = 1,
+		['unitvehicle_racer_assignracers'] = 0,
+		['unitvehicle_racer_racers'] = "",
+		['unitvehicle_racer_minheat'] = 1,
+		['unitvehicle_racer_maxheat'] = MAX_HEAT_LEVEL
+	}
 }
 
 local PRESET_START_CONVARS = {
@@ -1232,7 +1245,7 @@ local unitsheat2 = {
 local unitsheat3 = {
 	"default_crownvicuc.json default_crownvic.json default_crownvicst.json", --Patrol
 	"default_explorer.json default_exploreruc.json default_explorerst.json", --Support
-	"default_chargerbeest.json default_chargerbee.json default_chargerbeeuc.json", --Pursuit
+	"default_chargerbeest.json default_chargerbee.json default_chargerbeeuc.json default_challengercatuc.json default_challengercat.json default_challengercatst.json", --Pursuit
 	"", --Interceptor
 	"", --Special
 	"", --Commander
@@ -1242,8 +1255,8 @@ local unitsheat3 = {
 local unitsheat4 = {
 	"", --Patrol
 	"default_explorer.json default_exploreruc.json default_explorerst.json", --Support
-	"default_chargerbeeuc.json default_chargerbee.json default_chargerbeest.json", --Pursuit
-	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json", --Interceptor
+	"default_chargerbeest.json default_chargerbee.json default_chargerbeeuc.json default_challengercatuc.json default_challengercat.json default_challengercatst.json", --Pursuit
+	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json default_corvettec8uc.json default_corvettec8.json default_corvettec8st.json", --Interceptor
 	"", --Special
 	"", --Commander
 	"" --Rhino
@@ -1252,8 +1265,8 @@ local unitsheat4 = {
 local unitsheat5 = {
 	"", --Patrol
 	"", --Support
-	"default_chargerbeeuc.json default_chargerbee.json default_chargerbeest.json", --Pursuit
-	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json", --Interceptor
+	"default_chargerbeest.json default_chargerbee.json default_chargerbeeuc.json default_challengercatuc.json default_challengercat.json default_challengercatst.json", --Pursuit
+	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json default_corvettec8uc.json default_corvettec8.json default_corvettec8st.json", --Interceptor
 	"default_coloradozr2st.json default_coloradozr2.json default_coloradozr2uc.json", --Special
 	"", --Commander
 	"default_rhinotruck.json" --Rhino
@@ -1263,7 +1276,7 @@ local unitsheat6 = {
 	"", --Patrol
 	"", --Support
 	"", --Pursuit
-	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json", --Interceptor
+	"default_corvettec7uc.json default_corvettec7.json default_corvettec7st.json default_corvettec8uc.json default_corvettec8.json default_corvettec8st.json", --Interceptor
 	"default_coloradozr2st.json default_coloradozr2.json default_coloradozr2uc.json", --Special
 	"default_r35nismo.json", --Commander
 	"default_rhinotruck.json" --Rhino
@@ -1347,6 +1360,7 @@ UVPTESFCooldown = CreateConVar("uvpursuittech_esf_cooldown", 30, {FCVAR_ARCHIVE,
 
 -- Jammer
 UVPTJammerDuration = CreateConVar("uvpursuittech_jammer_duration", 10, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
+UVPTJammerDistance = CreateConVar("uvpursuittech_jammer_distance", 2500, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVPTJammerMaxAmmo = CreateConVar("uvpursuittech_jammer_maxammo", 5, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Pursuit Tech Max Ammo")
 UVPTJammerCooldown = CreateConVar("uvpursuittech_jammer_cooldown", 30, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Pursuit Tech Cooldown")
 
@@ -1373,6 +1387,7 @@ UVPTStunMineMaxAmmo = CreateConVar("uvpursuittech_stunmine_maxammo", 5, {FCVAR_A
 UVPTStunMineCooldown = CreateConVar("uvpursuittech_stunmine_cooldown", 30, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Pursuit Tech Cooldown")
 
 -- EMP
+UVPTEMPLockOnDuration = CreateConVar("uvpursuittech_emp_lockontime", 5, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVPTEMPDamage = CreateConVar("uvpursuittech_emp_damage", 0.1, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVPTEMPCommanderDamage = CreateConVar("uvpursuittech_emp_damagecommander", 0.1, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVPTEMPForce = CreateConVar("uvpursuittech_emp_force", 100, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
@@ -1427,6 +1442,7 @@ UVUnitPTKillSwitchMaxAmmo = CreateConVar("uvpursuittech_killswitch_maxammo_unit"
 UVUnitPTKillSwitchCooldown = CreateConVar("uvpursuittech_killswitch_cooldown_unit", 30, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 
 -- EMP
+UVUnitPTEMPLockOnDuration = CreateConVar("uvpursuittech_emp_lockontime_unit", 5, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVUnitPTEMPDamage = CreateConVar("uvpursuittech_emp_damage_unit", 0.1, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVUnitPTEMPForce = CreateConVar("uvpursuittech_emp_force_unit", 100, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
 UVUnitPTEMPDisableDuration = CreateConVar("uvpursuittech_emp_disableduration_unit", 2, {FCVAR_ARCHIVE, FCVAR_REPLICATED})
@@ -1472,7 +1488,9 @@ WheelsDetaching = CreateConVar("unitvehicle_wheelsdetaching", 1, {FCVAR_ARCHIVE,
 MinHeatLevel = CreateConVar("unitvehicle_unit_minheat", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Sets the minimum Heat Level achievable during pursuits (1-6). Use high Heat Levels for more aggressive Units on your tail and vice versa.")
 MaxHeatLevel = CreateConVar("unitvehicle_unit_maxheat", 6, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Sets the maximum Heat Level achievable during pursuits (1-6). Use low Heat Levels for less aggressive Units on your tail and vice versa.")
 SpikeStripDuration = CreateConVar("unitvehicle_spikestripduration", 20, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicle: Time in seconds before the tires gets reinflated after hitting the spikes. Set this to 0 to disable reinflating tires.")
-Pathfinding = CreateConVar("unitvehicle_pathfinding", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units uses A* pathfinding algorithm on navmesh/Decent Vehicle Waypoints to navigate. Impacts computer performance.")
+UVResetTime = CreateConVar("unitvehicle_resettime", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Seconds before a vehicle reset occurs. Set to 0 for an instantaneous reset.")
+UVResetAllowBusted = CreateConVar("unitvehicle_reset_allowbusted", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Whether a player may reset while being busted.")
+UVResetRequireStationary = CreateConVar("unitvehicle_reset_requirestationary", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Whether a vehicle must be stationary before it can reset.")
 VCModELSPriority = CreateConVar("unitvehicle_vcmodelspriority", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units using base HL2 vehicles will attempt to use VCMod ELS over Photon if both are installed.")
 CallResponse = CreateConVar("unitvehicle_callresponse", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units will spawn and respond to the location regarding various calls.")
 Headlights = CreateConVar("unitvehicle_enableheadlights", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: AI Vehicles will shine their headlights. 0 = Off, 1 = Automatic, 2 = Always on")
@@ -1480,13 +1498,16 @@ UseNitrousRacer = CreateConVar("unitvehicle_usenitrousracer", 0, {FCVAR_ARCHIVE,
 UseNitrousUnit = CreateConVar("unitvehicle_usenitrousunit", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Unit vehicles will use nitrous.")
 CustomizeRacer = CreateConVar("unitvehicle_customizeracer", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Randomizes color/skin/bodygroups when spawning AI Racers")
 SpawnMainUnits = CreateConVar("unitvehicle_spawnmainunits", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, main AI Units (Patrol, Support, etc.) will spawn to patrol/chase.")
-DVWaypointsPriority = CreateConVar("unitvehicle_dvwaypointspriority", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units will attempt to navigate on Decent Vehicle Waypoints FIRST instead of navmesh (if both are installed).")
-DVWaypointsDistanceBased = CreateConVar("unitvehicle_dvwaypointsdistancebased", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units will use a distance-based approach to navigate on Decent Vehicle Waypoints. 0 = Direct engaging when suspect is in view, 1 = Navigate via waypoints if too far from suspect.")
-DVNavigationOptimized = CreateConVar("unitvehicle_dvnavioptimized", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: EXPERIMENTAL! If set to 1, when navigating on DV Waypoints an optimized pathfinding algorithm will be used. Disable if you are encountering issues with Units navigating.")
+PursuitDistribute = CreateConVar("unitvehicle_pursuitdistribute", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, pursuit Units split evenly across suspects and new Units spawn near the suspect with the fewest Units. If set to 0, every Unit chases the closest suspect.")
+PathTurnBraking = CreateConVar("unitvehicle_pathturnbraking", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units slow down for sharp turns detected on their pathfinding route.")
+PathTurnLookahead = CreateConVar("unitvehicle_pathturnlookahead", 2000, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: How far ahead (Source units) to scan the path for turns when path-turn braking is enabled.")
+PathTurnAggressiveness = CreateConVar("unitvehicle_pathturnaggressiveness", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: How hard Units brake for upcoming path turns (0 = gentle, 1 = default, 2 = aggressive).")
+RepairCooldown = CreateConVar("unitvehicle_repaircooldown", 60, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicle: Time in seconds between each repair. Set this to 0 to make all repair shops a one-time use.")
 RepairCooldown = CreateConVar("unitvehicle_repaircooldown", 60, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicle: Time in seconds between each repair. Set this to 0 to make all repair shops a one-time use.")
 RepairRange = CreateConVar("unitvehicle_repairrange", 100, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicle: Distance in studs between the repair shop and the vehicle to repair.")
 -- RacerTags = CreateConVar("unitvehicle_racertags", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Racers and Commander Units will have name tags above their vehicles.")
 RacerPursuitTech = CreateConVar("unitvehicle_racerpursuittech", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Racers will spawn with pursuit tech (spike strips, ESF, etc.).")
+RacerPursuitTechUpgradedChance = CreateConVar("unitvehicle_racerpursuittechupgradedchance", 25, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: Chance (0-100%) for each Racer Pursuit Tech slot to be upgraded.")
 RacerFriendlyFire = CreateConVar("unitvehicle_racerfriendlyfire", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Racers will be able to attack eachother with Pursuit Tech.")
 OptimizeRespawn = CreateConVar("unitvehicle_optimizerespawn", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Units will be teleported ahead of the suspect instead of despawning (does not work with simfphys).")
 TrafficStreaming = CreateConVar("unitvehicle_trafficstreaming", 0, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Unit Vehicles: If set to 1, Traffic and patrolling Units will despawn when they are too far away from the player, thus allowing new ones to spawn.")
@@ -1532,6 +1553,8 @@ UVRRacers = CreateConVar("unitvehicle_racer_racers", "", {ShouldArchive}, "Assig
 UVRSpawnCondition = CreateConVar("unitvehicle_racer_spawncondition", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "\n1) Never \n2) When driving \n3) Always")
 UVRMaxRacer = CreateConVar("unitvehicle_racer_maxracer", 5, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Max amount of Racer Vehicles roaming.")
 UVRDriverModels = CreateConVar("unitvehicle_racer_drivermodel", "", {ShouldArchive}, "Assigned Racer Driver Models")
+UVRMinHeat = CreateConVar("unitvehicle_racer_minheat", 1, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Minimum heat level for this AI Racer preset.")
+UVRMaxHeat = CreateConVar("unitvehicle_racer_maxheat", MAX_HEAT_LEVEL, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Maximum heat level for this AI Racer preset.")
 
 --unit convars
 UVUVehicleBase = CreateConVar("unitvehicle_unit_vehiclebase", 3, {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "\n1 = Default Vehicle Base (prop_vehicle_jeep)\n2 = simfphys\n3 = Glide")
@@ -1638,7 +1661,7 @@ UnitVehicles = true
 	Server: Table[name] = data
 
 ]]
-UVPresets = {}
+UVPresets = UVPresets or {} -- keep presets across Lua refreshes
 UVVehicleSpawnChances = UVVehicleSpawnChances or {}
 
 function UVVehicleSpawnChanceKey(heat, unit, vehicleBase, filename)
@@ -1656,6 +1679,7 @@ if SERVER then
 	local PRESET_TYPES = {
 		["uvunitmanager"] = true,
 		["uvpursuittech"] = true,
+		["uvracermanager"] = true,
 	}
 
 	local function SaveVehicleSpawnChances()
@@ -1713,11 +1737,11 @@ if SERVER then
 
 	function UV_LoadPreset( type, fileName )
 		local data = util.JSONToTable( UV_LoadFile( "preset_import>>" .. type, fileName ) )
-		if not data then return end
+		if not data then return false end
 
 		if type == "uvunitmanager" then
 			UVUnitLoadPreset( data.Data )
-			return
+			return true
 		end
 
 		for convarName, convarValue in pairs( PRESET_MAP[type] ) do
@@ -1727,6 +1751,8 @@ if SERVER then
 				convar:SetString( data.Data[convarName] or convarValue )
 			end
 		end
+
+		return true
 	end
 
 	function UV_SavePreset( type, name, data )
@@ -1844,7 +1870,12 @@ if SERVER then
 		local type = net.ReadString()
 		local filename = net.ReadString()
 
-		UV_LoadPreset( type, filename )
+		if not UV_LoadPreset( type, filename ) then return end
+		if type ~= "uvracermanager" or not IsValid(ply) then return end
+
+		net.Start("UVPresets_Loaded")
+		net.WriteString(type)
+		net.Send(ply)
 	end)
 
 	net.Receive("UVPresets_Save", function( len, ply )
@@ -2010,7 +2041,7 @@ if SERVER then
 		UVCommanders = {}
 		UVWantedTableDriver = {}
 		UVPlayerUnitTablePlayers = {}
-		UVJammerDeployed = nil
+		UVActiveJammers = {}
 		UVPreInfractionCount = 0
 
 		-- Clear all pursuit scopes
@@ -2070,6 +2101,10 @@ if SERVER then
 
 		for k, v in pairs( UV_SCOPE_DEFAULTS ) do
 			if not scope[k] then scope[k] = v end
+		end
+		if veh.UVRacerHeatLevel then
+			local maxHeat = math.max(1, math.min(MAX_HEAT_LEVEL, MaxHeatLevel:GetInt()))
+			scope.Heat = math.Clamp(tonumber(veh.UVRacerHeatLevel) or 1, 1, maxHeat)
 		end
 
 		scope.EntIndex = veh:EntIndex()
@@ -2239,6 +2274,19 @@ if SERVER then
 		end
 
 		return occupants
+	end
+
+	function UVGetPursuers( desc )
+		local sortedTbl = {}
+
+		for unit, _ in pairs( UVUnitVehicles ) do
+			local target = unit.UnitVehicle.e
+
+			if not sortedTbl[target] then sortedTbl[target] = 0 end
+			sortedTbl[target] = sortedTbl[target] + 1
+		end
+
+		table.SortByKey( sortedTbl, desc == true ) return sortedTbl
 	end
 
 	local _scopeSyncThrottle = 0
@@ -2942,7 +2990,9 @@ if SERVER then
 			end
 		end
 
-		for _, unit in pairs(ents.FindByClass("uvair")) do
+		local helicopters = ents.FindByClass("uvair")
+
+		for _, unit in pairs(helicopters) do
 			if unit.Downed or unit.disengaging or unit.crashing then
 				unit:SetNWFloat("UVDetectionMeter", 0)
 				continue
@@ -2970,10 +3020,9 @@ if SERVER then
 			v.closestunit = nil
 			v.closestdistancetounit = nil
 			v.inunitview = false
-			--local check = false
 			
 			-- Visibility check for helicopter, should they have busting enabled.
-			for _, j in pairs(ents.FindByClass("uvair")) do
+			for _, j in pairs(helicopters) do
 				if (not (j.Downed and j.disengaging and j.crashing)) then
 					local dist = j:GetPos():DistToSqr(v:GetPos())
 					local isInRange = dist < visualrangechopper
@@ -2981,7 +3030,6 @@ if SERVER then
 					if isInRange and ( v.inunitview or UVDetectEnemy(j, v, true) ) then
 						v.inunitview = true
 						vScope.UnitsChasing = vScope.UnitsChasing + 1
-						--check = true
 						local closestunit = v.closestunit
 						local closestdistancetounit = v.closestdistancetounit
 						
@@ -2994,30 +3042,26 @@ if SERVER then
 				end
 			end
 			
-			-- Every 0.5 seconds, we update the visibility of the wanted vehicle.
-			-- Had to reduce the interval to save up on a little performance
-			if not check and (not _LAST_VISIBLE_UPDATE or _LAST_VISIBLE_UPDATE < CurTime() - 0.5) then
-				for unit, _ in pairs(UVUnitVehicles) do
-					local dist = unit:GetPos():DistToSqr(v:GetPos())
-					local withinRange = dist < visualrange
-					if withinRange and ( v.inunitview or UVDetectEnemy(unit, v, nil) ) then
-						vScope.UnitsChasing = vScope.UnitsChasing + 1
-						v.inunitview = true
-						
-						local closestunit = v.closestunit
-						local closestdistancetounit = v.closestdistancetounit
-						
-						if not closestunit or dist < closestdistancetounit then
-							v.closestunit = unit
-							v.closestdistancetounit = dist
-							if unit.UnitVehicle and unit.UnitVehicle:IsPlayer() then
-								unit.e = v
-							end
+			for unit, _ in pairs(UVUnitVehicles) do
+				local dist = unit:GetPos():DistToSqr(v:GetPos())
+				local withinRange = dist < visualrange
+				if withinRange and ( v.inunitview or UVDetectEnemy(unit, v, nil) ) then
+					vScope.UnitsChasing = vScope.UnitsChasing + 1
+					v.inunitview = true
+
+					local closestunit = v.closestunit
+					local closestdistancetounit = v.closestdistancetounit
+
+					if not closestunit or dist < closestdistancetounit then
+						v.closestunit = unit
+						v.closestdistancetounit = dist
+						if unit.UnitVehicle and unit.UnitVehicle:IsPlayer() then
+							unit.e = v
 						end
 					end
 				end
 			end
-			
+
 			if v.gpsdarttagged and next(v.gpsdarttagged) ~= nil then
 				v.inunitview = true
 			end
@@ -3814,7 +3858,6 @@ else -- CLIENT Settings | HUD/Options
 	KeyBindButtons = {}
 	UnitTable = {}
 	EntityQueue = {}
-	CleanupTask = {}
 
 	local unitBlipColors = {
 	    [1] = Color(0, 0, 255),
@@ -4064,14 +4107,8 @@ else -- CLIENT Settings | HUD/Options
 	end)
 
 	local function InitEntity( entIndex, creationId, entType, entColor )
-		local entity = Entity( entIndex )
-		if not IsValid( entity ) then return end
-
-		local localCreationId = entity:GetCreationID()
-
-		if localCreationId ~= creationId then 
-			return 
-		end
+		local entity = Entity( entIndex ) if not IsValid( entity ) then return end
+		local localCreationId = entity:GetCreationID() if localCreationId ~= creationId then return localCreationId > creationId end
 
 		if entType == "undercover" then
 			entType = "unit"
@@ -4142,7 +4179,17 @@ else -- CLIENT Settings | HUD/Options
 		end
 
 		return true
-		--EntityQueue[entIndex] = nil
+	end
+
+	local function RemoveQueuedEntities( shouldRemove )
+		for i = #EntityQueue, 1, -1 do
+			if shouldRemove( EntityQueue[i] ) then table.remove( EntityQueue, i ) end
+		end
+	end
+
+	local function QueueEntity( entry )
+		RemoveQueuedEntities( function( queued ) return queued.entIndex == entry.entIndex and queued.creationId ~= entry.creationId end )
+		table.insert( EntityQueue, entry )
 	end
 
 	net.Receive("UVHUDStartPursuitNotification", function()
@@ -4276,6 +4323,8 @@ else -- CLIENT Settings | HUD/Options
 			car.PursuitTech[slot].Cooldown = net.ReadUInt(16)
 			car.PursuitTech[slot].LastUsed = net.ReadFloat()
 			car.PursuitTech[slot].Upgraded = net.ReadBool()
+			local hasCooldownStarted = net.ReadBool()
+			car.PursuitTech[slot].CooldownStarted = hasCooldownStarted and net.ReadFloat() or nil
 		elseif car.PursuitTech then
 			car.PursuitTech[slot] = nil
 			-- If both slots are now nil, clear the table completely for cleanliness
@@ -4283,6 +4332,23 @@ else -- CLIENT Settings | HUD/Options
 				car.PursuitTech = nil
 			end
 		end
+	end)
+
+	UVPTForcedCooldowns = UVPTForcedCooldowns or setmetatable({}, {__mode = "k"})
+	net.Receive("UVPTForcedCooldown", function()
+		local car = net.ReadEntity()
+		local slotMask = net.ReadUInt(2)
+		local forcedCooldowns = {}
+
+		for slot = 1, 2 do
+			local isSet = math.floor(slotMask / (2 ^ (slot - 1))) % 2 == 1
+			if isSet then
+				forcedCooldowns[slot] = net.ReadFloat()
+			end
+		end
+
+		if not IsValid(car) then return end
+		UVPTForcedCooldowns[car] = forcedCooldowns
 	end)
 
 	-- ========================
@@ -4410,7 +4476,14 @@ else -- CLIENT Settings | HUD/Options
 		hook.Run('UVPresetsEvent', 'Set', type, setTable)
 	end)
 
-	unitvehicles = true
+	net.Receive("UVPresets_Loaded", function()
+		local type = net.ReadString()
+		if type ~= "uvracermanager" then return end
+
+		if IsValid(UV.SettingsFrame) and UV.SettingsFrame.RefreshCurrentTab then
+			UV.SettingsFrame.RefreshCurrentTab()
+		end
+	end)
 
 	local UVHUDCopsDamaged = Material("unitvehicles/icons/COPS_DAMAGED_ICON.png")
 	local UVHUDCopsWrecked = Material("unitvehicles/icons/COPS_TAKENOUT_ICON.png")
@@ -4702,7 +4775,7 @@ else -- CLIENT Settings | HUD/Options
 		local entIndex = net.ReadInt( 32 )
 		local creationId = net.ReadInt( 32 )
 
-		table.insert( EntityQueue, {
+		QueueEntity( {
 			entIndex = entIndex,
 			creationId = creationId,
 			entType = net.ReadString(),
@@ -4714,30 +4787,22 @@ else -- CLIENT Settings | HUD/Options
 		local entIndex = net.ReadInt(32)
 		local creationId = net.ReadInt(32)
 
-		table.insert(CleanupTask, {
-			entIndex,
-			creationId,
-			function( entIndex, creationId )
-				local entity = Entity( entIndex )
+		RemoveQueuedEntities( function( queued )
+			return queued.entType ~= "racer" and queued.entIndex == entIndex and queued.creationId == creationId
+		end )
 
-				if not IsValid(entity) then return true end
-				if entity:GetCreationID() ~= creationId then return end
+		local entity = Entity( entIndex )
+		if not IsValid( entity ) or entity:GetCreationID() ~= creationId then return end
 
-				if entity then
-					table.RemoveByValue( UnitTable, entity )
-				end
+		table.RemoveByValue( UnitTable, entity )
 
-				if GMinimap then
-					local blip = GMinimap:FindBlipByID("UVBlip" .. entIndex)
-					if not blip then return end
+		if GMinimap then
+			local blip = GMinimap:FindBlipByID( "UVBlip" .. entIndex )
+			if not blip then return end
 
-					blip.color = Color( 255, 255, 255)
-					blip.disabled = true
-				end
-
-				return true
-			end
-		})
+			blip.color = Color( 255, 255, 255 )
+			blip.disabled = true
+		end
 	end)
 
 	local corner8tex, corner32tex = surface.GetTextureID("gui/corner8"), surface.GetTextureID("gui/corner32")
@@ -4815,6 +4880,9 @@ else -- CLIENT Settings | HUD/Options
 		return UV_UI.pursuit.original and UV_UI.pursuit.original.main and hudHandler == UV_UI.pursuit.original.main
 	end
 
+	local QUEUE_CHECK_INTERVAL = 0.1
+	local nextQueueCheck = 0
+
 	hook.Add("Think", "UVThink", function()
 
 		local localPlayer = LocalPlayer()
@@ -4829,17 +4897,12 @@ else -- CLIENT Settings | HUD/Options
 			if input.IsKeyDown(varprev) and not gui.IsGameUIVisible() and vgui.GetKeyboardFocus() == nil then localPlayer:ConCommand('uv_prevsong') end
 		end
 
-		for i, v in pairs( EntityQueue ) do
-			local ent = InitEntity( v.entIndex, v.creationId, v.entType, v.entColor )
-			if ent then
-				table.remove( EntityQueue, i )
-			end
-		end
+		if RealTime() >= nextQueueCheck then
+			nextQueueCheck = RealTime() + QUEUE_CHECK_INTERVAL
 
-		for i, array in pairs( CleanupTask ) do
-			if array[3]( array[1], array[2] ) then
-				table.remove( CleanupTask, i )
-			end
+			RemoveQueuedEntities( function( queued )
+				return InitEntity( queued.entIndex, queued.creationId, queued.entType, queued.entColor )
+			end )
 		end
 
 		if (not UVHUDDisplayPursuit) and ((not UVHUDDisplayRacing) or (not UVHUDRace)) then
@@ -5088,12 +5151,15 @@ else -- CLIENT Settings | HUD/Options
 
 				draw.SimpleTextOutlined( UVString(finetext), "UVMostWantedLeaderboardFont", w * 0.5, bottomy - h * 0.025, Color(255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1.25, Color(0, 0, 0, 255) )
 
-				surface.SetDrawColor(200, 200, 200, 125)
-				surface.DrawRect(w * 0.4, bottomy, w * 0.2, h * 0.015)
+				local bustBarW = UV_GetW() * 0.2 -- 16:9-limited so it doesn't stretch on ultrawide
+				local bustBarX = w * 0.5 - bustBarW * 0.5
 
-				local T = math.Clamp((UVBustingProgress / UVBustTimer) * (w * 0.2), 0, w * 0.2)
+				surface.SetDrawColor(200, 200, 200, 125)
+				surface.DrawRect(bustBarX, bottomy, bustBarW, h * 0.015)
+
+				local T = math.Clamp((UVBustingProgress / UVBustTimer) * bustBarW, 0, bustBarW)
 				surface.SetDrawColor(255, 100, 100)
-				surface.DrawRect(w * 0.4, bottomy, T, h * 0.015)
+				surface.DrawRect(bustBarX, bottomy, T, h * 0.015)
 			else
 				BustingProgress = 0
 			end
@@ -5105,7 +5171,7 @@ else -- CLIENT Settings | HUD/Options
 			local text = lang(UV_CurrentSubtitle)
 			local textcs = lang(UV_CurrentSubtitleCallsign or " ")
 			local font = "UVMostWantedLeaderboardFont"
-			local maxWidth = w * 0.4
+			local maxWidth = UV_GetW() * 0.4 -- 16:9-limited so subtitles don't stretch on ultrawide
 			local bgPadding = 8
 			local outlineAlpha = 150
 
@@ -5181,7 +5247,6 @@ else -- CLIENT Settings | HUD/Options
 			end
 		end
 
-		local entities = ents.GetAll()
 		local box_color = Color(0, 255, 0)
 
 		if not RacerTags:GetBool() or uvclientjammed then
@@ -5354,6 +5419,9 @@ else -- CLIENT Settings | HUD/Options
 
 		if UVEMPLockingTarget then
 			local diff = CurTime() - (UVEMPLockingStart or 0)
+			local lockOnDuration = IsValid(UVEMPLockingSource) and UVEMPLockingSource.UnitVehicle
+				and UVUnitPTEMPLockOnDuration:GetFloat()
+				or UVPTEMPLockOnDuration:GetFloat()
 
 			local isUnit = table.HasValue( UnitTable, UVEMPLockingTarget )
 			local maxDistance = math.pow( ( isUnit and UVUnitPTEMPMaxDistance:GetInt() ) or UVPTEMPMaxDistance:GetInt(), 2 )
@@ -5362,10 +5430,11 @@ else -- CLIENT Settings | HUD/Options
 				maxDistance = maxDistance * 2
 			end
 
-			if diff > 5 then 
+			if diff >= lockOnDuration then
 				UVEMPLockingStart = nil
 				UVEMPLockingTarget = nil
 				UVEMPLockingSource = nil
+				UVEMPLockingUpgraded = nil
 
 				return
 			end
@@ -5376,24 +5445,17 @@ else -- CLIENT Settings | HUD/Options
 			local vector = UVEMPLockingTarget:WorldSpaceCenter()
 			local screenPos = vector:ToScreen()
 
-			local timeStamps = {
-				5 * 0.2, 
-				5 * 0.4, 
-				5 * 0.6,
-				5 * 1.0
-			}
-
-			local selectedTimeStamp = nil
-
-			for _, timeStamp in pairs(timeStamps) do
-				if diff <= timeStamp then
-					selectedTimeStamp = timeStamp
+			local selectedStep = 4
+			for step = 1, 3 do
+				if diff <= lockOnDuration * (step * 0.2) then
+					selectedStep = step
 					break
 				end
 			end
 
+			local selectedTimeStamp = selectedStep == 4 and lockOnDuration or lockOnDuration * (selectedStep * 0.2)
 			local blink = math.sin(CurTime() * (selectedTimeStamp + 5)) * 10
-			local spaceCount = #timeStamps - selectedTimeStamp
+			local spaceCount = 4 - selectedStep
 			local spaceString = string.rep(" ", spaceCount)
 			local selectedColor = nil
 
@@ -5748,11 +5810,7 @@ else -- CLIENT Settings | HUD/Options
 		local entIndex = net.ReadInt( 32 )
 		local creationId = net.ReadInt( 32 )
 
-		-- EntityQueue[entIndex] = {
-		-- 	creationId,
-		-- 	'racer'
-		-- }
-		table.insert( EntityQueue, {
+		QueueEntity( {
 			entIndex = entIndex,
 			creationId = creationId,
 			entType = "racer"
@@ -5761,6 +5819,11 @@ else -- CLIENT Settings | HUD/Options
 
 	net.Receive( "UV_RemoveWantedVehicle", function()
 		local entIndex = net.ReadInt( 32 )
+
+		RemoveQueuedEntities( function( queued )
+			return queued.entType == "racer" and queued.entIndex == entIndex
+		end )
+
 		local entity = Entity( entIndex )
 
 		if entity then

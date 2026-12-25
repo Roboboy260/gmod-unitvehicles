@@ -17,15 +17,9 @@ if SERVER then
 	end
 	
 	function ENT:Think()
-		
 		if UVTargeting and not self.deployed then
 			self:DeployRoadBlock()
 		end
-
-		if UVJammerDeployed then
-			self:Remove()
-		end
-		
 	end
 	
 	function ENT:DeployRoadBlock()

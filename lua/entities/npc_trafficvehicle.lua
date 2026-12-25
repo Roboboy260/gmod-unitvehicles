@@ -15,7 +15,6 @@ ENT.Contact = "Tango"
 ENT.Purpose = "*honking sound*"
 ENT.Instruction = "Spawn on/under the vehicle until it shows a spawn effect."
 ENT.Spawnable = false
-ENT.Modelname = "models/props_lab/huladoll.mdl"
 
 local dvd = DecentVehicleDestination
 
@@ -28,8 +27,6 @@ if SERVER then
 	local OptimizeRespawn = GetConVar("unitvehicle_optimizerespawn")
 	local TrafficStreaming = GetConVar("unitvehicle_trafficstreaming") 
 	local SpeedLimit = GetConVar("unitvehicle_speedlimit")
-	local DVWaypointsPriority = GetConVar("unitvehicle_dvwaypointspriority")
-	
 	function ENT:OnRemove()
 		--By undoing, driving, diving in water, or getting stuck, and the vehicle is remaining.
 		if IsValid(self.v) then
@@ -187,7 +184,7 @@ if SERVER then
 		local Fraction = tr.Fraction ~= 1
 		local HitNormal = tr.HitNormal.z < 0.45 --Ignore small inclines
 
-		if debugoverlay then
+		if UVDebugDraw() then
 			debugoverlay.Line(pos, pos+(self.v:GetVelocity()*2), 0.1, Color(0, 255, 0), true)
 		end
 
@@ -226,7 +223,7 @@ if SERVER then
 		local trleft = util.TraceLine({start = self.v:LocalToWorld(leftstart), endpos = (self.v:LocalToWorld(left)+(vector_up * 50)), mask = MASK_ALL, filter = {self, self.v, 'glide_wheel'}})
 		local trright = util.TraceLine({start = self.v:LocalToWorld(rightstart), endpos = (self.v:LocalToWorld(right)+(vector_up * 50)), mask = MASK_ALL, filter = {self, self.v, 'glide_wheel'}})
 
-		if debugoverlay then
+		if UVDebugDraw() then
 			debugoverlay.Line(self.v:LocalToWorld(leftstart), self.v:LocalToWorld(left)+(vector_up * 50), 0.1, Color(0, 255, 0), true)
 			debugoverlay.Line(self.v:LocalToWorld(rightstart), self.v:LocalToWorld(right)+(vector_up * 50), 0.1, Color(255, 0, 0), true)
 		end
@@ -454,6 +451,11 @@ if SERVER then
 					end
 				end
 			end
+			if self:HasPursuitTechHazardAhead(forward, lookDist) then
+				forceStop = true
+				throttle = 0
+				steer = 0
+			end
 			-- === END OF NEW OBSTACLE DETECTION STOP LOGIC ===
 
 			--Emergency Stop
@@ -679,7 +681,6 @@ if SERVER then
 
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
-		self:SetModel(self.Modelname)
 		self:SetHealth(-1)
 		self.spawned = true
 		
@@ -923,7 +924,6 @@ else --if CLIENT
 	function ENT:Initialize()
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
-		self:SetModel(self.Modelname)
 	end
 end --if SERVER
 

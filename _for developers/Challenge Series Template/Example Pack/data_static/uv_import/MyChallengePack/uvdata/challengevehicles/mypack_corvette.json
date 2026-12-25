@@ -1,0 +1,19 @@
+{
+	"Name": "Chevrolet Corvette C7 (Lime)",
+	"Class": "uv_corvettec7uc",
+	"Skin": 2,
+	"Color": "120,220,20,255",
+	"Bodygroups": {
+		"0": 1,
+		"9": 2,
+		"10": 2,
+		"12": 1,
+		"13": 2,
+		"14": 2,
+		"15": 1
+	},
+	"SubMaterials": {},
+	"DT": {
+		"MaxRPMTorque": 9500
+	}
+}

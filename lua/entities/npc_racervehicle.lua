@@ -17,7 +17,6 @@ ENT.Contact = "Romeo"
 ENT.Purpose = "It ain't over until I say it's over."
 ENT.Instruction = "Spawn on/under the vehicle until it shows a spawn effect."
 ENT.Spawnable = false
-ENT.Modelname = "models/props_lab/huladoll.mdl"
 
 local ENT = ENT
 
@@ -748,109 +747,238 @@ if SERVER then
 		end)
 	end
 
+	function ENT:PickRoadWanderGoal()
+		if not UVRoad_HasNetwork() then return end
+
+		local forward 	= self:GetVehicleDriveForward()
+		local flat 		= Vector( forward.x, forward.y, 0 )
+
+		if flat:LengthSqr() < 0.0001 then flat = Vector( 1, 0, 0 ) end flat:Normalize()
+		if self._roadWanderReverse then
+			flat = -flat
+			self._roadWanderReverse = nil
+		end
+
+		local startId 	= UVRoad_Nearest( self.v:WorldSpaceCenter(), self.v, 4000 ) if not startId then return end
+		local currentId = startId
+		local bestId	= startId
+		local seen 		= { [currentId] = true }
+		local traveled 	= 0
+		local maxTraveled = math.random( 4000, 12000 )
+
+		for _ = 1, 32 do
+			if traveled >= maxTraveled then break end
+
+			local node = UVRoad.Nodes[currentId] if not node then break end
+			local nodePos = UVRoad_ToDrivePos(node, self.v) if not nodePos then break end
+
+			local bestLink, bestDot, bestLen
+			local fallbackLink, fallbackDot, fallbackLen
+
+			for linkId in pairs(node.Links or {}) do
+				local other = UVRoad.Nodes[linkId]
+
+				if other and not seen[linkId] then
+					local nextPos = UVRoad_ToDrivePos(other, self.v)
+
+					if nextPos then
+						local delta = nextPos - nodePos
+						local lenSqr = delta:LengthSqr()
+
+						if lenSqr > 1 then
+							local len = math.sqrt( lenSqr )
+							local dot = ( delta / len ):Dot( flat )
+
+							if not fallbackDot or dot > fallbackDot then fallbackDot, fallbackLink, fallbackLen = dot, linkId, len end
+							if dot > 0.2 and ( not bestDot or dot > bestDot ) then
+								bestDot, bestLink, bestLen = dot, linkId, len
+							end
+						end
+					end
+				end
+			end
+
+			local chosen, chosenLen = bestLink, bestLen
+			if not chosen then chosen, chosenLen = fallbackLink, fallbackLen end
+			if not chosen then break end
+
+			local chosenPos = UVRoad_ToDrivePos( UVRoad.Nodes[chosen], self.v )
+			local step 		= chosenPos - nodePos
+
+			if step:LengthSqr() > 1 then
+				flat = Vector( step.x, step.y, 0 ) flat:Normalize()
+			end
+
+			seen[chosen] 	= true
+			traveled 		= traveled + (chosenLen or 0)
+			currentId 		= chosen
+			bestId 			= chosen
+		end
+
+		if bestId == startId or traveled < maxTraveled * 0.1 then return end
+
+		local goalNode = UVRoad.Nodes[bestId] if not goalNode then return end
+		return UVRoad_ToDrivePos(goalNode, self.v), bestId
+	end
+
+	function ENT:RefreshRoadFreeroamPath()
+		if not UVRoad_HasNetwork() then return false end
+
+		local route 	= self.tableroutetoenemy
+		local count 	= (	self.PathMode == "road" and route ) and #route or 0
+		local hasRoute 	= count > 1
+
+		if count == 1 then hasRoute = self.v:WorldSpaceCenter():DistToSqr( route[1] ) > ( 900^2 ) end
+
+		if self.stuck and count > 0 and not self.RoadFreeroamRepath then return true end
+		if hasRoute and not self.RoadFreeroamRepath then return true end
+
+		self.RoadFreeroamRepath = nil
+
+		local goal, goalId = self:PickRoadWanderGoal() if not isvector(goal) then return false end
+
+		self:InvalidateNavigationPath() 
+		if not UVNavigateRoadNetwork(self, goal) then return false end
+
+		self.RoadFreeroamGoal = goal
+		self.RoadFreeroamGoalId = goalId
+
+		return true
+	end
+
+	function ENT:SteerAlongRoadFreeroam()
+		if not self:RefreshRoadFreeroamPath() then
+			self.RoadFreeroamDriving = nil return false
+		end
+
+		local target = self:DriveAlongRoad() if not isvector( target ) then
+			self.RoadFreeroamDriving = nil
+			return false
+		end
+
+		self.RoadFreeroamDriving = true
+		self.DVCurrentWaypoint = nil
+		self.PatrolWaypoint = {
+			Target = target,
+			SpeedLimit = math.huge,
+		}
+
+		return true
+	end
+
+	function ENT:AssignFreeroamDVWaypoint()
+		self.RoadFreeroamDriving = nil
+
+		if not dvd or not dvd.Waypoints or next(dvd.Waypoints) == nil then
+			self.PatrolWaypoint = nil return false
+		end
+
+		if not self.DVCurrentWaypoint then
+			self.DVCurrentWaypoint = dvd.GetNearestWaypoint(self.v:WorldSpaceCenter())
+		end
+
+		if not self.DVCurrentWaypoint then
+			self.PatrolWaypoint = nil return false
+		end
+
+		self.PatrolWaypoint = {
+			Target = self.DVCurrentWaypoint.Target,
+			SpeedLimit = self.DVCurrentWaypoint.SpeedLimit or math.huge,
+		}
+
+		return true
+	end
+
+	local CATCHUP_INTERVAL = 0.25
+	local BRUSH_CACHE_TIME = 0.5
+
+	local raceBrushes, raceBrushesExpire = {}, 0
+
+	local function GetRaceBrush(id)
+		local brush = raceBrushes[id]
+		if CurTime() < raceBrushesExpire and (brush == nil or IsValid(brush)) then return brush end
+
+		raceBrushes = {}
+		raceBrushesExpire = CurTime() + BRUSH_CACHE_TIME
+
+		for _, ent in ipairs(ents.FindByClass('uvrace_brush*')) do
+			raceBrushes[ent:GetID()] = ent
+		end
+
+		return raceBrushes[id]
+	end
+
+	function ENT:GetLeadingPlayerGap()
+		local participants = UVRaceTable['Participants']
+		local _, string_array = UVFormLeaderboard(participants, self.v)
+		if not string_array then return end
+
+		local playerNames = {}
+		for _, data in pairs(participants) do
+			if data.Name and not data.IsAI then playerNames[data.Name] = true end
+		end
+
+		for _, entry in ipairs(string_array) do
+			if playerNames[entry[1]] then return entry[3], entry[4] end
+		end
+	end
+
+	function ENT:UpdateCatchup()
+		if CurTime() < (self.__nextCatchupUpdate or 0) then return end
+		self.__nextCatchupUpdate = CurTime() + CATCHUP_INTERVAL
+
+		self.__reverse_catchup_mult = 1
+
+		local catchup, reverse = UVRaceCatchup:GetBool(), UVRaceReverseCatchup:GetBool()
+		if not catchup and not reverse then return end
+
+		local diff_mode, diff = self:GetLeadingPlayerGap()
+
+		if catchup then
+			local comparison_value = (diff_mode == "Time") and (UVRaceCatchupGap:GetInt() or 2) or 0
+			self.__catchup_active = diff ~= nil and diff > comparison_value
+		end
+
+		if reverse and not self.__catchup_active then
+			local diffval = (UVRaceReverseCatchupGap:GetInt() or 2)
+
+			if diff_mode == "Time" and diff and diff < -diffval then
+				local t = math.Clamp((math.abs(diff) - diffval) / 5, 0, 1)
+				self.__reverse_catchup_mult = Lerp(t, 0.99, 0.25)
+			end
+		end
+	end
+
 	function ENT:FindRace()
 		if (self.v.uvraceparticipant and UVRaceInEffect) and (UVRaceTable['Participants'] and UVRaceTable['Participants'][self.v]) then
+			if self.PathMode == "road" or self.RoadFreeroamDriving then
+				self:InvalidateNavigationPath()
+				self.RoadFreeroamDriving = nil
+				self.RoadFreeroamGoal = nil
+				self.RoadFreeroamGoalId = nil
+				self._preferRoadFreeroam = nil
+			end
+
 			if not UVRaceInProgress then self.PatrolWaypoint = nil; return end
 			
 			local array = UVRaceTable['Participants'][self.v]
 			
 			local current_checkp = #array.Checkpoints + 1
 			local next_checkp = #array.Checkpoints + 2
-			local selected_point = nil
-			local next_points
 
 			if next_checkp >= GetGlobalInt("uvrace_checkpoints") then --Finish line
 				next_checkp = 1
 			end
 
-			if UVRaceCatchup:GetBool() then
-				local sorted_table, string_array = UVFormLeaderboard(UVRaceTable['Participants'], self.v)
-
-				local targetEntry = nil
-
-				for i = 1, #string_array do -- Find closest player
-					local entry = string_array[i]
-					local racerName = entry[1]
-					local isLocalPlayer = entry[2]
-
-					for veh, data in pairs(UVRaceTable['Participants']) do
-						if data.Name == racerName and not data.IsAI then -- If the target is a player, then ignore the rest
-							targetEntry = entry
-							break
-						end
-					end
-
-					if targetEntry then break end
-				end
-
-				if targetEntry then
-					local diff_mode = targetEntry[3]
-					local diff = targetEntry[4]
-
-					local comparison_value = (diff_mode == "Time") and (UVRaceCatchupGap:GetInt() or 2) or 0
-
-					if diff and diff > comparison_value then
-						self.__catchup_active = true
-					else
-						self.__catchup_active = false
-					end
-				else
-					self.__catchup_active = false
-				end
-			end
-			
-			-- Reverse catchup (slow down if too far ahead of players)
-			self.__reverse_catchup_mult = 1
-
-			if UVRaceReverseCatchup:GetBool() and not self.__catchup_active then
-				local sorted_table, string_array = UVFormLeaderboard(UVRaceTable['Participants'], self.v)
-
-				local targetEntry = nil
-
-				-- Find closest PLAYER (same logic as before)
-				for i = 1, #string_array do
-					local entry = string_array[i]
-					local racerName = entry[1]
-
-					for veh, data in pairs(UVRaceTable['Participants']) do
-						if data.Name == racerName and not data.IsAI then
-							targetEntry = entry
-							break
-						end
-					end
-
-					if targetEntry then break end
-				end
-
-				if targetEntry then
-					local diff_mode = targetEntry[3]
-					local diff = targetEntry[4]
-					
-					local diffval = (UVRaceReverseCatchupGap:GetInt() or 2)
-
-					-- Only apply for time gaps (ignore lap/finished/etc)
-					if diff_mode == "Time" and diff and diff < -diffval then
-						local gap = math.abs(diff)
-
-						local t = math.Clamp((gap - diffval) / 5, 0, 1)
-						self.__reverse_catchup_mult = Lerp(t, 0.99, 0.25)
-					end
-				end
-			end
+			self:UpdateCatchup()
 
 			-- print(self.v.racer,
 			-- (self.__reverse_catchup_mult and "Speed Limit Mult: " .. self.__reverse_catchup_mult or ""),
 			-- (self.__catchup_active and "Catch-up" or ""))
 
-			for _, v in ipairs(ents.FindByClass('uvrace_brush*')) do
-				if v:GetID() == current_checkp then
-					selected_point = v
-				end
-				if v:GetID() == next_checkp then
-					next_point = v
-				end
-			end
-			
+			local selected_point = GetRaceBrush(current_checkp)
+			local next_point = GetRaceBrush(next_checkp)
+
 			if selected_point then
 				local target = selected_point
 				local pos1, pos2 = nil, nil
@@ -918,22 +1046,14 @@ if SERVER then
 		else
 			self.__catchup_active = false
 
-			if next(dvd.Waypoints) == nil then
+			if UVRoad_HasNetwork and UVRoad_HasNetwork() then
+				self._preferRoadFreeroam = true
 				self.PatrolWaypoint = nil
 				return
 			end
-			
-			-- Only pick a starting waypoint if we don't already have one
-			if not self.DVCurrentWaypoint then
-				self.DVCurrentWaypoint = dvd.GetNearestWaypoint(self.v:WorldSpaceCenter())
-			end
 
-			if self.DVCurrentWaypoint then
-				self.PatrolWaypoint = {
-					Target = self.DVCurrentWaypoint.Target,
-					SpeedLimit = self.DVCurrentWaypoint.SpeedLimit or math.huge
-				}
-			end
+			self._preferRoadFreeroam = nil
+			self:AssignFreeroamDVWaypoint()
 		end
 	end
 
@@ -1013,9 +1133,15 @@ if SERVER then
 					end
 				end
 			end
-		end	
+		end
+
+		if self._preferRoadFreeroam then
+			if not self:SteerAlongRoadFreeroam() then
+				self:AssignFreeroamDVWaypoint()
+			end
+		end
 		
-		if self.PatrolWaypoint and self.NodePath and self.CurrentNode then
+		if (self.v.uvraceparticipant and UVRaceInEffect) and self.PatrolWaypoint and self.NodePath and self.CurrentNode then
 			if not self.racing or UVRaceCatchup:GetBool() and (self.v.uvraceparticipant and UVRaceInEffect) then
 				self.racing = true
 				self:ApplyRaceDifficulty( nil, ( self.v.uvraceparticipant and UVRaceInEffect ) and self.__catchup_active ) -- Apply Racing difficulty
@@ -1279,6 +1405,7 @@ if SERVER then
 						self.AI_ThrottleMul = math.min(self.AI_ThrottleMul + recoverRate, 1)
 					end
 					throttle = throttle * self.AI_ThrottleMul --Glide traction control
+					self.usenitrous = UVCFEligibleToUse(self) and self.AI_ThrottleMul == 1 and true or false
 					throttleInput = throttleInput and (throttleInput * self.AI_ThrottleMul) --Glide traction control
 				end
 			end
@@ -1305,6 +1432,9 @@ if SERVER then
 				self.v.PressedKeys["joystick_brake"] = throttle * -1
 				self.v:PlayerSteerVehicle(self, steer < 0 and -steer or 0, steer > 0 and steer or 0)
 			elseif self.v.IsGlideVehicle then
+				if cffunctions then
+					CFtoggleNitrous( self.v, self.usenitrous )
+				end
 				self.v:TriggerInput("Handbrake", 0)
 				self.v:TriggerInput("Throttle", throttleInput or throttle)
 				self.v:TriggerInput("Brake", throttle * -1)
@@ -1468,9 +1598,9 @@ if SERVER then
 				throttle = math.max(throttle, 0.6)
 			end
 
-			if self:ObstaclesNearby() and not self.v.uvraceparticipant and not (self.v.UVWanted and UVTargeting) then
-				throttle = throttle * -1
-			end --Slow down when free roaming
+			if self.RoadFreeroamDriving then
+				throttle = self:ApplyPathCurvatureSpeed(throttle, selfvelocity)
+			end
 
 			-- Apply reverse catchup penalty
 			if self.__reverse_catchup_mult and self.__reverse_catchup_mult < 0.9 then
@@ -1621,8 +1751,14 @@ if SERVER then
 							self.stuck = nil 
 							self.PatrolWaypoint = nil
 							self.DVCurrentWaypoint = nil
+
+							if self.RoadFreeroamDriving then
+								self.RoadFreeroamRepath = true
+								self._roadWanderReverse = true
+								self:InvalidateNavigationPath()
+							end
 							
-							if self.v.uvraceparticipant and ((not self.v.UVBustingProgress) or self.v.UVBustingProgress <= 0) then
+							if ( ( self.v.uvraceparticipant or self.v:WaterLevel() >= 2 ) and ((not self.v.UVBustingProgress) or self.v.UVBustingProgress <= 0) ) then
 								UVResetPosition( self.v )
 							end
 						end 
@@ -1680,28 +1816,26 @@ if SERVER then
 		
 		
 		-- DEBUG: Draw line to navigation target
-		local targetPos = nil
-		local colorLine = Color(255,0,0)
-		local colorSphere = Color(0,255,0)
+		if UVDebugDraw() then
+			local targetPos, colorLine, colorSphere
 
-		-- RACE NODE DEBUG
-		if self.NodePath and self.CurrentNode and self.NodeDebugTarget then
-			targetPos = self.NodeDebugTarget
-			colorLine = Color(255,0,0)      -- red line for race
-			colorSphere = Color(0,255,0)    -- green sphere
+			if (self.v.uvraceparticipant and UVRaceInEffect) and self.NodePath and self.CurrentNode and self.NodeDebugTarget then
+				-- Race node: red line, green sphere
+				targetPos, colorLine, colorSphere = self.NodeDebugTarget, Color(255, 0, 0), Color(0, 255, 0)
+			elseif self.RoadFreeroamDriving and self.RoadFreeroamGoal then
+				-- Road network: orange line, yellow sphere
+				targetPos, colorLine, colorSphere = self.RoadFreeroamGoal, Color(255, 140, 0), Color(255, 200, 0)
+			elseif self.DVCurrentWaypoint then
+				-- DV waypoint: blue line, cyan sphere
+				targetPos, colorLine, colorSphere = self.DVCurrentWaypoint.Target, Color(0, 150, 255), Color(0, 255, 255)
+			end
 
-		-- DV WAYPOINT DEBUG
-		elseif self.DVCurrentWaypoint then
-			targetPos = self.DVCurrentWaypoint.Target
-			colorLine = Color(0,150,255)    -- blue line for DV
-			colorSphere = Color(0,255,255)  -- cyan sphere
+			if targetPos then
+				debugoverlay.Line(self.v:WorldSpaceCenter(), targetPos, 1, colorLine, true)
+				debugoverlay.Sphere(targetPos, 20, 1, colorSphere, true)
+			end
 		end
 
-		if targetPos then
-			debugoverlay.Line(self.v:WorldSpaceCenter(), targetPos, 1, colorLine, true)
-			debugoverlay.Sphere(targetPos, 20, 1, colorSphere, true)
-		end
-		
 		if self.enemies then
 			for index, enemy in pairs(self.enemies) do
 				if not IsValid(Entity(index)) then
@@ -1712,7 +1846,10 @@ if SERVER then
 	end
 
 	function ENT:Initialize()
-		if next(dvd.Waypoints) == nil then
+		local hasDV = dvd and dvd.Waypoints and next(dvd.Waypoints) ~= nil
+		local hasRoad = UVRoad_HasNetwork()
+
+		if not hasDV and not hasRoad then
 			net.Start("UV_OpenDVWarning")
 			net.Broadcast() -- or target a specific player
 			SafeRemoveEntity(self)
@@ -1722,7 +1859,6 @@ if SERVER then
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
 		self:SetSolid(SOLID_NONE)
-		self:SetModel(self.Modelname)
 		self:SetHealth(-1)
 		
 		self.moving = CurTime()
@@ -1998,7 +2134,6 @@ else
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
 		self:SetSolid(SOLID_NONE)
-		self:SetModel(self.Modelname)
 	end
 end
 

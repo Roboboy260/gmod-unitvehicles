@@ -1922,7 +1922,7 @@ local function nightrunners_speedometer( ... )
     if gear == -1 then gearText = "R"
     elseif gear == 0 then gearText = "N" end
     
-    data.posX = UV_UI.XScaled( w * (GetConVar("uvspeedo_nightrunners_x"):GetFloat()) )
+    data.posX = UV_UI.XFree( w * (GetConVar("uvspeedo_nightrunners_x"):GetFloat()) )
     data.posY = UV_UI.Y( h * (GetConVar("uvspeedo_nightrunners_y"):GetFloat()) )
 
     local screenXBase = math.min( w, h * ( UV.BaseW / UV.BaseH ) )
@@ -1951,7 +1951,7 @@ local function nightrunners_speedometer( ... )
     data.mph = mph
     
     local speedopos = {
-        x = UV_UI.XScaled( w * (GetConVar("uvspeedo_nightrunners_x"):GetFloat()) ),
+        x = UV_UI.XFree( w * (GetConVar("uvspeedo_nightrunners_x"):GetFloat()) ),
         y = UV_UI.Y( h * (GetConVar("uvspeedo_nightrunners_y"):GetFloat()) ),
     }
     

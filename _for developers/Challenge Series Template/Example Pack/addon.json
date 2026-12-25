@@ -1,0 +1,6 @@
+{
+	"title": "My Unit Vehicles Challenge Pack",
+	"type": "servercontent",
+	"tags": [ "fun" ],
+	"ignore": [ "*.psd", "*.txt.bak", "README.md" ]
+}

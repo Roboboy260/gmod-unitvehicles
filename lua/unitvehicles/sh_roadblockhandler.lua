@@ -248,7 +248,7 @@ if SERVER then
 			end
 		end
 
-		if not next(availablerbs) ~= nil then
+		if next(availablerbs) ~= nil then
 			return UVSpawnRoadblock( availablerbs[math.random(1, #availablerbs)] )
 		end
 		

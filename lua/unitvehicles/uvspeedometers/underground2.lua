@@ -71,7 +71,7 @@ local function underground2_speedometer( ... )
 	elseif gear == 0 then gearText = "N" end
 
 	local speedopos = {
-		x = UV_UI.XScaled( w * GetConVar("uvspeedo_underground2_x"):GetString() ),
+		x = UV_UI.XFree( w * GetConVar("uvspeedo_underground2_x"):GetString() ),
 		y = UV_UI.Y( h * GetConVar("uvspeedo_underground2_y"):GetString() ),
 	}
 
@@ -158,15 +158,15 @@ local function underground2_speedometer( ... )
 	end
 
 	-- [[ Speedometer ]] --
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/tach_fill_custom_" .. cvs.gaugetype .. ".png", "mips smooth")) -- Background
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/tach_fill_custom_" .. cvs.gaugetype .. ".png", "mips smooth")) -- Background
 	surface.SetDrawColor(speedocol.gauge)
 	surface.DrawTexturedRectRotated( speedopos.x + (w * 0.08), speedopos.y + (w * 0.077), (w * 0.34), (w * 0.34), 0 )
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/3rdperson_10500lines_custom_" .. cvs.gaugetype .. ".png")) -- BG Filler
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/3rdperson_10500lines_custom_" .. cvs.gaugetype .. ".png")) -- BG Filler
 	surface.SetDrawColor(speedocol.lettering)
 	surface.DrawTexturedRectRotated( speedopos.x, speedopos.y - (w * 0.001), (w * 0.17), (w * 0.17), 0 )
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/drift_angle_backing2.png")) -- Lower "drift angle" filler
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/drift_angle_backing2.png")) -- Lower "drift angle" filler
 	surface.SetDrawColor(0,0,0,100)
 	surface.DrawTexturedRectRotated( speedopos.x - (w * 0.064), speedopos.y + (w * 0.067), (w * 0.17), (w * 0.085), 0 )
 
@@ -178,11 +178,11 @@ local function underground2_speedometer( ... )
 		
 	-- [[ Health ]] --
 	surface.SetDrawColor(speedocol.lettering)
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/3rdperson_turbofill_custom_" .. cvs.gaugetype .. ".png"))
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/3rdperson_turbofill_custom_" .. cvs.gaugetype .. ".png"))
 	surface.DrawTexturedRectRotated( speedopos.x - (w * 0.085), speedopos.y + (w * 0.08), (w * 0.165), (w * 0.165), 0 )
 	
 	surface.SetDrawColor(speedocol.lettering)
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/3rdperson_turbolines_custom_" .. cvs.gaugetype .. ".png"))
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/3rdperson_turbolines_custom_" .. cvs.gaugetype .. ".png"))
 	surface.DrawTexturedRectRotated( speedopos.x - (w * 0.085), speedopos.y + (w * 0.08), (w * 0.165), (w * 0.165), 0 )
 	
 	local healthmeter = {
@@ -199,7 +199,7 @@ local function underground2_speedometer( ... )
 
 	-- DrawMeter( speedopos.x - (w * 0.121), speedopos.y + (w * 0.044), (w * 0.041), (w * 0.009), health, 5, speedocol.health, 220 )
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/3rdperson_turbodial_custom_" .. cvs.gaugetype .. ".png"))
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/3rdperson_turbodial_custom_" .. cvs.gaugetype .. ".png"))
 	surface.SetDrawColor(speedocol.needle)
 
 	surface.DrawTexturedRectRotated( speedopos.x - (w * 0.121), speedopos.y + (w * 0.044), (w * 0.02), (w * 0.075), healthAngle )
@@ -235,7 +235,7 @@ local function underground2_speedometer( ... )
 		angle = angle + math.abs( math.Clamp( math.cos( RealTime() * redlinestrength ), 0, 1 ) * 5 )
 	end
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/ug2/3rdperson_rpmdial_custom_" .. cvs.gaugetype .. ".png")) -- Needle
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/ug2/3rdperson_rpmdial_custom_" .. cvs.gaugetype .. ".png")) -- Needle
 	surface.SetDrawColor(speedocol.needle)
 	surface.DrawTexturedRectRotated( speedopos.x + (w * 0.0025), speedopos.y - (w * 0.00), (w * 0.02), (w * 0.17), angle )
 end

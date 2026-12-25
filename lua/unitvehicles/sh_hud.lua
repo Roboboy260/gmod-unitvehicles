@@ -123,6 +123,19 @@ UVColors = {
     ["Undercover_Accent2Transparent"] = Color(187, 226, 220, 150)
 }
 
+local materialCache = {}
+
+function UVGetMaterial( path, params )
+	local material = materialCache[path]
+
+	if not material then
+		material = Material( path, params )
+		materialCache[path] = material
+	end
+
+	return material
+end
+
 UVMaterials = {
     ["RACE_COUNTDOWN_BG"] = Material("unitvehicles/hud/COUNTDOWN_BG.png"),
     ["RESPAWN_BG"] = Material("unitvehicles/hud/RESPAWN_BG.png"),
@@ -413,14 +426,45 @@ if CLIENT then
 	
 	UV.UIScale = math.Clamp(uiscale, 0.25, 1)
 
-	function UV_GetW()
+	-- [[ Aspect ratio handling ]] --
+	-- The HUD is authored for 16:9. On anything wider (21:9, 32:9, ...) we lay the HUD out
+	-- inside a 16:9 "layout area" that is as tall as the screen, so that sizes derived from
+	-- the width (w * 0.175 etc.) keep the same proportions they have on a 16:9 screen.
+	-- Positions are then pushed out into the extra space by the UV_UI.X* helpers below.
+	-- Screens narrower than 16:9 (4:3, 16:10) are left untouched.
+	UV.MaxAspect = 16 / 9
+
+	-- 1 = anchor HUD elements to the real screen edges (default), 0 = keep the whole HUD inside a centred 16:9 area
+	UVHUDUltrawideAnchor = CreateClientConVar("unitvehicle_hud_ultrawide_edges", 1, true, false, "Unit Vehicles: On screens wider than 16:9, anchor HUD elements to the screen edges (1) or keep them in a centred 16:9 area (0).")
+
+	-- Full drawable width/height (respects DebugRes and UIScale), NOT aspect-limited
+	function UV_GetScreenW()
 		local w = UV.DebugRes and UV.DebugRes.w or ScrW()
 		return w * (UV.UIScale or 1)
 	end
 
-	function UV_GetH()
+	function UV_GetScreenH()
 		local h = UV.DebugRes and UV.DebugRes.h or ScrH()
 		return h * (UV.UIScale or 1)
+	end
+
+	-- Layout width: the width the HUD is laid out against. Capped at 16:9 so nothing stretches.
+	function UV_GetW()
+		local w = UV_GetScreenW()
+		return math.min(w, UV_GetScreenH() * UV.MaxAspect)
+	end
+
+	function UV_GetH()
+		return UV_GetScreenH()
+	end
+
+	-- Extra horizontal space beyond the 16:9 layout area (0 on 16:9 and narrower screens)
+	function UV_GetExtraW()
+		return math.max(UV_GetScreenW() - UV_GetW(), 0)
+	end
+
+	function UV_UseEdgeAnchors()
+		return not UVHUDUltrawideAnchor or UVHUDUltrawideAnchor:GetBool()
 	end
 
 	function UV.ScaleW(px)
@@ -1580,11 +1624,12 @@ end
 
 UV_UI = UV_UI or {}
 
+-- Offset of the drawable area itself (only non-zero while debugging a resolution via UV.DebugRes)
 function UV_GetOffsetX()
     if not UV.DebugRes then return 0 end
 
     local realW = ScrW()
-    local debugW = UV_GetW()
+    local debugW = UV_GetScreenW()
 
     return (realW - debugW) * 0.5
 end
@@ -1626,16 +1671,53 @@ function UV_UI.ScaleW(width, scale)
     return width * scale
 end
 
+-- [[ Anchoring (ultrawide support) ]] --
+-- All X helpers take an x in *layout space* (0 .. UV_GetW(), i.e. 16:9) and return a real screen x.
+-- On 16:9 and narrower screens every Anchor function returns x unchanged (plus the debug offset).
+
+-- How far an element anchored to the given side (-1 left, 0 centre, 1 right) is pushed into the extra space
+function UV_UI.AnchorOffset(side)
+    local extra = UV_GetExtraW()
+    if extra <= 0 then return 0 end
+
+    if not UV_UseEdgeAnchors() then return extra * 0.5 end
+
+    if side == 1 then return extra end
+    if side == -1 then return 0 end
+    return extra * 0.5
+end
+
+-- Explicitly anchored positions (no HUD scale / deadzone applied, same as a raw w * x position)
+function UV_UI.AnchorL(x) return UV_GetOffsetX() + x + UV_UI.AnchorOffset(-1) end
+function UV_UI.AnchorC(x) return UV_GetOffsetX() + x + UV_UI.AnchorOffset(0) end
+function UV_UI.AnchorR(x) return UV_GetOffsetX() + x + UV_UI.AnchorOffset(1) end
+
+-- Anchors automatically based on which third of the layout area x is in
+function UV_UI.Anchor(x)
+    return UV_GetOffsetX() + x + UV_UI.AnchorOffset(UV_UI.GetSide(x, UV_GetW()))
+end
+
+-- Side-anchored element (honours HUD scale + deadzone)
 function UV_UI.X(x)
     local w = UV_GetW()
+    local screenW = UV_GetScreenW()
     local scale = math.Clamp(UVHUDXScale:GetFloat(), 0.1, 1)
     local deadzone = math.Clamp(UVHUDXDeadzone:GetFloat(), 0, 500)
 
-    local resolved = UV_UI.ResolveX(x, scale, deadzone, w)
+    local side = UV_UI.GetSide(x, w)
+    local realX = x + UV_UI.AnchorOffset(side)
+    local scaledX = UV_UI.ScaleX(realX, scale, screenW)
 
-    return UV_GetOffsetX() + resolved
+    if side == 1 then
+        scaledX = scaledX - deadzone
+    elseif side == -1 then
+        scaledX = scaledX + deadzone
+    end
+
+    return UV_GetOffsetX() + scaledX
 end
 
+-- Centre-anchored element (honours HUD scale)
 function UV_UI.XScaled(x)
     local w = UV_GetW()
     local scale = math.Clamp(UVHUDXScale:GetFloat(), 0.1, 1)
@@ -1643,7 +1725,51 @@ function UV_UI.XScaled(x)
     local centerX = w * 0.5
     local result = centerX + (x - centerX) * scale
 
-    return UV_GetOffsetX() + result
+    return UV_GetOffsetX() + result + UV_UI.AnchorOffset(0)
+end
+
+-- Freely positioned element (speedometers, user-placed HUD parts). x is still in layout space,
+-- but its position is spread proportionally over the whole screen width, so a slider value of
+-- 0.875 means 87.5% of the real screen. Honours HUD scale.
+function UV_UI.XFree(x)
+    local w = UV_GetW()
+    local screenW = UV_GetScreenW()
+    local scale = math.Clamp(UVHUDXScale:GetFloat(), 0.1, 1)
+
+    local realX
+    if UV_GetExtraW() > 0 and UV_UseEdgeAnchors() then
+        realX = x * (screenW / w)
+    else
+        realX = x + UV_UI.AnchorOffset(0)
+    end
+
+    return UV_GetOffsetX() + UV_UI.ScaleX(realX, scale, screenW)
+end
+
+-- [[ Full-screen panels (results screens etc.) ]] --
+-- Results panels are laid out at 16:9 and centred. Their full-screen backgrounds should still cover
+-- the whole screen, so they draw from bx with width bw (panel-local coords), and the panel's Paint
+-- is wrapped with UV_UI.AllowBleed so it may draw outside its own bounds.
+function UV_UI.Bleed(panel)
+    if UV_GetExtraW() <= 0 or not IsValid(panel) then return 0, panel and panel:GetWide() or UV_GetW() end
+    local sx = panel:LocalToScreen(0, 0)
+    return -sx, ScrW()
+end
+
+function UV_UI.AllowBleed(panel)
+    if not IsValid(panel) or panel.__uvBleedWrapped then return end
+    local paint = panel.Paint
+    if not paint then return end
+    panel.__uvBleedWrapped = true
+
+    panel.Paint = function(self, pw, ph)
+        if UV_GetExtraW() <= 0 then return paint(self, pw, ph) end
+
+        local prev = DisableClipping(true)
+        local ok, res = xpcall(paint, ErrorNoHaltWithStack, self, pw, ph)
+        DisableClipping(prev)
+        if ok then return res end
+    end
 end
 
 function UV_UI.Y(y)
@@ -1757,7 +1883,7 @@ function UVRenderCommander(ent)
 		local textX = screenPos.x
 		local textY = screenPos.y - 120 -- This is in pixels and stays consistent
 		
-        local w = UV_GetW()
+        local w = UV_GetScreenW() -- edge fade works on the real screen, not the 16:9 layout area
         local h = UV_GetH()
         
         local dist = localPlayer:GetPos():Distance(ent:GetPos())
@@ -1984,33 +2110,13 @@ function UVRenderEnemySquare(ent)
 		local enemypos = false
 		
 		if UVHUDRaceInfo then
-			local function GetRacerPositionForEntity(ent)
-				if UVHUDCopMode then return end
-				if not UVHUDRaceInfo.Participants then return nil end
-
-				local sorted_table, string_array = UVFormLeaderboard(UVHUDRaceInfo.Participants)
-				if not istable(sorted_table) or not istable(string_array) then return nil end
-
-				for i, entry in ipairs(string_array) do
-					local participant_ent = nil
-					if sorted_table[i] then
-						participant_ent = sorted_table[i].vehicle
-					end
-
-					if participant_ent == ent then
-						return i
-					end
-				end
-
-				return nil
-			end
-
 			-- Fallback: use name from leaderboard data
 			if not UVHUDCopMode then
 				if UVHUDRaceInfo and UVHUDRaceInfo.Participants then
 					local racerInfo = UVHUDRaceInfo.Participants[ent]
 					if racerInfo then
-						local pos = GetRacerPositionForEntity(ent)
+						local _, _, positions = UVGetFrameLeaderboard()
+						local pos = positions[ent]
 						if pos then
 							-- enemypos = UVString("uv.race.pos.num." .. pos)
 							enemypos = pos
@@ -2034,7 +2140,7 @@ function UVRenderEnemySquare(ent)
 		local textX = screenPos.x
 		local textY = screenPos.y - 90 -- This is in pixels and stays consistent
 
-        local w = UV_GetW()
+        local w = UV_GetScreenW() -- edge fade works on the real screen, not the 16:9 layout area
         local h = UV_GetH()
         
         -- Distance in meters

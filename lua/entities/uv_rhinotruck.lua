@@ -2,7 +2,7 @@ AddCSLuaFile()
 
 ENT.Type = "anim"
 ENT.Base = "base_glide_car"
-ENT.Author = "Unit Vehicles Police Department"
+ENT.Author = "UVPD Special Unit Division"
 
 -- ENT.PrintName = "Rhino Truck"
 ENT.PrintName = "#uv.veh.rhino"
@@ -11,6 +11,7 @@ ENT.GlideCategory = "unitvehiclesglide"
 ENT.ChassisModel = "models/unitvehiclescars/uv_rhinotruck/uv_rhinotruck.mdl"
 ENT.CanSwitchSiren = true
 ENT.UVVehicleModel = "policecar"
+ENT.GlideManufacturer = "uv.unit.rhino"
 
 ENT.NitrousPower = 2.5
 ENT.NitrousDepletionRate = 0.55
@@ -75,14 +76,20 @@ if CLIENT then
         { type = "headlight", offset = Vector(61.11,55.67,74.46),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),beamType = "high",size = 50 },
         { type = "headlight", offset = Vector(61.11,-55.67,74.46),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),beamType = "high",size = 50 },
 
-        { type = "taillight", offset = Vector(-125.27,41.15,32.27), size = 40, color = Color(255,0,0,200), dir = Vector( -1, 0, 0 ) },
-        { type = "taillight", offset = Vector(-125.27,-41.15,32.27), size = 40, color = Color(255,0,0,200), dir = Vector( -1, 0, 0 ) },
+        { type = "taillight", offset = Vector(-125.27,41.15,32.27), size = 40, color = Color(255,0,0,50), dir = Vector( -1, 0, 0 ) },
+        { type = "taillight", offset = Vector(-125.27,-41.15,32.27), size = 40, color = Color(255,0,0,50), dir = Vector( -1, 0, 0 ) },
 
-        { type = "brake", offset = Vector(-125.27,41.15,32.27), size = 40, color = Color(255,0,0,200), dir = Vector( -1, 0, 0 ) },
-        { type = "brake", offset = Vector(-125.27,-41.15,32.27), size = 40, color = Color(255,0,0,200), dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-125.27,41.15,32.27), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-125.27,-41.15,32.27), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
+
+        { type = "brake", offset = Vector(-126.82,43.75,56.68), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-126.82,-43.75,56.68), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
+
+        { type = "brake", offset = Vector(-126.8,46.72,87.1), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-126.8,-46.72,87.1), size = 40, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
 
         { type = "reverse", offset = Vector(-126.74,43.74,51.35), size = 30, color = Color(255,255,255), dir = Vector( -1, 0, 0 ) },
-        { type = "reverse", offset = Vector(-126.74,-43.74,51.35), size = 30, color = Color(255,255,255), dir = Vector( -1, 0, 0 ) }, 
+        { type = "reverse", offset = Vector(-126.74,-43.74,51.35), size = 30, color = Color(255,255,255), dir = Vector( -1, 0, 0 ) },
 
         { type = "signal_left", offset = Vector(98.12,49.27,39), dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
         { type = "signal_right", offset = Vector(98.12,-49.27,39), dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
@@ -149,7 +156,7 @@ if CLIENT then
             self:SetBodygroup( 6, 2 )
         end
     end
-   
+
     function ENT:OnCreateEngineStream( stream )
         stream:LoadPreset( "airbus" )
     end
@@ -230,8 +237,8 @@ if SERVER then
     end
     function ENT:GetGears()
         return {
-		
-		
+
+
             [-1] = 4,
             [0] = 0,
             [1] = 4.4,
@@ -241,31 +248,31 @@ if SERVER then
             [5] = 2.0,
             [6] = 1.8,
 
-			
+
         }
-		
-		
+
+
     end
 
     ENT.SuspensionHeavySound = "Glide.Suspension.CompressTruck"
     ENT.SuspensionDownSound = "Glide.Suspension.Stress"
 
     function ENT:CreateFeatures()
-		self:SetHeadlightColor( Vector( 1, 1, 1 ) )		
+		self:SetHeadlightColor( Vector( 1, 1, 1 ) )
         self:CreateSeat( Vector(-3,25,33.5), Angle( 0.000000, -90.000000, 2.000000 ), Vector( 0.000000,  80.000000, 10.000000 ), true )
         self:CreateSeat( Vector(3,-32,33.5), Angle( 0.000000, -90.000000, 2.000000 ), Vector( 0.000000, 80.000000, 10.000000 ), true )
 
 		self:SetSpringStrength( 1500 )
         self:SetSpringDamper( 4000 )
         self:SetSuspensionLength ( 7 )
-        
+
         self:SetDifferentialRatio( 1.0 )
         self:SetTransmissionEfficiency( 0.90 )
         self:SetPowerDistribution( -0.25 )
         self:SetBrakePower( 5000 )
 
-        self:SetMinRPM( 700 ) 
-        self:SetMaxRPM( 24100 ) 
+        self:SetMinRPM( 700 )
+        self:SetMaxRPM( 24100 )
         self:SetMinRPMTorque( 6000 )
         self:SetMaxRPMTorque( 5500 )
 
@@ -279,11 +286,11 @@ if SERVER then
         self:SetForwardTractionBias( 0 )
         self:SetSideTractionMultiplier( 40 )
         self:SetSideTractionMaxAng( 30 )
-        self:SetSideTractionMax( 8000 ) 
+        self:SetSideTractionMax( 8000 )
         self:SetSideTractionMin( 3750 )
 
 		self:SetTurboCharged( false )
-		self:SetFastTransmission( true ) 
+		self:SetFastTransmission( true )
 
         self:CreateWheel( Vector( 73.0, 49.0, 15.0  ), {
             model = "models/unitvehiclescars/uv_rhinotruck/uv_rhinotruck_wheel.mdl",
@@ -392,7 +399,7 @@ if SERVER then
         local rearhit = forwarddot < 0 and right > -0.5 and right < 0.5
         local lefthit = right < -0.5
         local righthit = right > 0.5
-        
+
         self.frontdamaged = self.frontdamaged or 0
         self.reardamaged = self.reardamaged or 0
         self.leftdamaged = self.leftdamaged or 0

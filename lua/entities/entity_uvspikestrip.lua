@@ -284,6 +284,8 @@ if SERVER then
 
 		ReportPTEvent( self.unitdeployed or self.racerdeployed, self.victims, 'Spikestrip', 'Hit' )
 
+		self.hit = true
+
 		local e = EffectData()
 		e:SetEntity(self)
 		util.Effect("entity_remove", e)
@@ -309,8 +311,19 @@ if SERVER then
 	end
 
 	function ENT:Think()
-		if (UVJammerDeployed and not self.racerdeployed) or (UVJammerDeployed and self.racerdeployed and not self.racerdeployed.jammerexempt) then
+		if UVIsEntityJammed(self) then
 			self:Remove()
+		end
+	end
+
+	function ENT:OnRemove()
+		if not self.hit then
+			local units = ents.FindByClass("npc_uv*")
+			local random_entry = math.random(#units)	
+			local unit = units[random_entry]
+			if IsValid(unit) and GetConVar("unitvehicle_chatter"):GetBool() and UVTargeting then
+				UVChatterSpikeStripMiss(unit)
+			end
 		end
 	end
 

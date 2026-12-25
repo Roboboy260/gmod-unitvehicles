@@ -2,7 +2,7 @@ AddCSLuaFile()
 
 ENT.Type = "anim"
 ENT.Base = "base_glide_car"
-ENT.Author = "Unit Vehicles Police Department"
+ENT.Author = "UVPD Special Unit Division"
 
 -- ENT.PrintName = "Chevrolet Colorado ZR2 2017 Police Cruiser"
 ENT.PrintName = "#uv.veh.zr2.st"
@@ -11,6 +11,7 @@ ENT.GlideCategory = "unitvehiclesglide"
 ENT.ChassisModel = "models/unitvehiclescars/uv_coloradozr2/uv_coloradozr2.mdl"
 ENT.CanSwitchSiren = true
 ENT.UVVehicleModel = "policecar"
+ENT.GlideManufacturer = "uv.unit.special"
 
 ENT.StartSound = "uvcars/shared/startup_offroad.mp3"
 
@@ -88,16 +89,16 @@ if CLIENT then
         { type = "headlight", offset = Vector( 100.45,-33.79,29.08 ),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),size = 40 },
         { type = "headlight", ifBodygroupId = 0, ifSubModelId = 0, offset = Vector(53.65,35.92,53.8),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),beamType = "high",size = 50 },
 
-        { type = "taillight", offset = Vector(-118.22,34.98,29.74),color = Color(255,0,0,55),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "taillight", offset = Vector(-118.22,-34.98,29.74),color = Color(255,0,0,55),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "taillight", offset = Vector(-118.22,34.78,39.41),color = Color(255,0,0,55),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "taillight", offset = Vector(-118.22,-34.78,39.41),color = Color(255,0,0,55),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "taillight", offset = Vector(-118.22,34.98,29.74),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "taillight", offset = Vector(-118.22,-34.98,29.74),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "taillight", offset = Vector(-118.22,34.78,39.41),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "taillight", offset = Vector(-118.22,-34.78,39.41),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 30 },
 
-        { type = "brake", offset = Vector(-30.51,0,63.28),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 40 },
-        { type = "brake", offset = Vector(-118.22,34.98,29.74),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "brake", offset = Vector(-118.22,-34.98,29.74),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "brake", offset = Vector(-118.22,34.78,39.41),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 30 },
-        { type = "brake", offset = Vector(-118.22,-34.78,39.41),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "brake", offset = Vector(-30.51,0,63.28),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 40 },
+        { type = "brake", offset = Vector(-118.22,34.98,29.74),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "brake", offset = Vector(-118.22,-34.98,29.74),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "brake", offset = Vector(-118.22,34.78,39.41),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 30 },
+        { type = "brake", offset = Vector(-118.22,-34.78,39.41),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 30 },
 
         { type = "reverse", offset = Vector(-120.49,35.11,34.48), dir = Vector( -1, 0, 0 ),size = 30 },
         { type = "reverse", offset = Vector(-120.49,-35.11,34.48), dir = Vector( -1, 0, 0 ),size = 30 },
@@ -108,7 +109,7 @@ if CLIENT then
         { type = "signal_right", offset = Vector(-118.22,-34.98,29.74),color = Color(255,0,0),dir = Vector( -1, 0, 0 ),size = 30 },
         { type = "signal_left", offset = Vector(-118.22,34.78,39.41),color = Color(255,0,0),dir = Vector( -1, 0, 0 ),size = 30 },
         { type = "signal_right", offset = Vector(-118.22,-34.78,39.41),color = Color(255,0,0),dir = Vector( -1, 0, 0 ),size = 30 },
-        
+
         { type = "signal_left", offset = Vector(103.89,27.33,24.48),color = Color(255, 192, 0),dir = Vector( 1, 0, 0 ),size = 30 },
         { type = "signal_right", offset = Vector(103.89,-27.33,24.48),color = Color(255, 192, 0),dir = Vector( 1, 0, 0 ),size = 30 },
 
@@ -136,7 +137,7 @@ if CLIENT then
         { offset = Vector(-124.91,17.56,35.31), ifBodygroupId = 3, ifSubModelId = 1, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector(-126.1,17.56,34.69), ifBodygroupId = 3, ifSubModelId = 2, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector(-126.1,17.56,34.69), ifBodygroupId = 3, ifSubModelId = 3, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
-    
+
         { ifBodygroupId = 12, ifSubModelId = 0, offset = Vector(30.76,22.77,57.14), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { ifBodygroupId = 12, ifSubModelId = 0, offset = Vector(31.78,18.36,57.14), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { ifBodygroupId = 12, ifSubModelId = 0, offset = Vector(30.76,-22.77,57.14), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
@@ -177,12 +178,12 @@ if CLIENT then
     }
 
     function ENT:OnCreateEngineStream( stream )
-        stream:LoadPreset( "uvspecial" )
+        stream:LoadPreset( "3.6lv6" )
     end
 
     local path = string.format("models/unitvehiclescars/uv_coloradozr2/", ENT.VehicleName)
     local lightsPath = path .. ""
-    
+
     local Lights = {
         ['Off'] = {
             [1] = "",
@@ -210,17 +211,17 @@ if CLIENT then
             }
         }
     }
-    
+
     function ENT:OnUpdateMisc()
         local eo, hl, br = self:IsEngineOn(), self:GetHeadlightState(), self:IsBraking()
         BaseClass.OnUpdateMisc(self)
-        
+
         local submaterials = {}
-        
+
         for bodyId, subMaterial in pairs(Lights['On']) do
             submaterials[bodyId] = subMaterial
         end
-        
+
         if hl >= 1 and Lights['Beams'][hl] then
             for bodyId, subMaterial in pairs(Lights['Beams'][hl]) do
                 submaterials[bodyId] = subMaterial
@@ -230,7 +231,7 @@ if CLIENT then
                 submaterials[bodyId] = ""
             end
         end
-        
+
         for bodyId, subMaterial in pairs(Lights['Brake']) do
             submaterials[bodyId] = ((eo and br) and subMaterial) or submaterials[bodyId]
         end
@@ -238,7 +239,7 @@ if CLIENT then
         for bodyId, subMaterial in pairs(Lights['Off']) do
             submaterials[bodyId] = ((not eo) and subMaterial) or submaterials[bodyId]
         end
-        
+
         for bodyId, subMaterial in pairs(submaterials) do
             self:SetSubMaterial(bodyId, subMaterial)
         end
@@ -344,7 +345,7 @@ if SERVER then
         [11] = "models/unitvehiclescars/shared/windowdamage1",
         [12] = "models/unitvehiclescars/shared/windowdamage1",
     }
-    
+
     ENT.ExplosionDamagedSkin = 1
 
     function ENT:InitializePhysics()
@@ -366,8 +367,8 @@ if SERVER then
 
     function ENT:GetGears()
         return {
-		
-		
+
+
             [-1] = 3.5,
             [0] = 0,
             [1] = 3.6,
@@ -377,10 +378,10 @@ if SERVER then
             [5] = 1.5,
             [6] = 1.1,
 
-			
+
         }
-		
-		
+
+
     end
 
     function ENT:CreateFeatures()
@@ -397,8 +398,8 @@ if SERVER then
         self:SetPowerDistribution( -0.25 )
         self:SetBrakePower( 5000 )
 
-        self:SetMinRPM( 800 ) 
-        self:SetMaxRPM( 22500 ) 
+        self:SetMinRPM( 800 )
+        self:SetMaxRPM( 22500 )
         self:SetMinRPMTorque( 7200 )
         self:SetMaxRPMTorque( 7600 )
 
@@ -412,11 +413,11 @@ if SERVER then
         self:SetForwardTractionBias( 0 )
         self:SetSideTractionMultiplier( 40 )
         self:SetSideTractionMaxAng( 30 )
-        self:SetSideTractionMax( 7000 ) 
+        self:SetSideTractionMax( 7000 )
         self:SetSideTractionMin( 3500 )
 
 		self:SetTurboCharged( true )
-		self:SetFastTransmission( true ) 
+		self:SetFastTransmission( true )
 
         self:CreateWheel( Vector(74,38,7.85), {
             model = "models/unitvehiclescars/uv_coloradozr2/uv_coloradozr2_wheel.mdl",
@@ -543,7 +544,7 @@ if SERVER then
         local rearhit = forwarddot < 0 and right > -0.5 and right < 0.5
         local lefthit = right < -0.5
         local righthit = right > 0.5
-        
+
         self.frontdamaged = self.frontdamaged or 0
         self.reardamaged = self.reardamaged or 0
         self.leftdamaged = self.leftdamaged or 0

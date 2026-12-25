@@ -113,7 +113,7 @@ local function carbon_speedometer( ... )
 	elseif gear == 0 then gearText = "N" end
 
 	local speedopos = {
-		x = UV_UI.XScaled( w * GetConVar("uvspeedo_carbon_x"):GetFloat() ),
+		x = UV_UI.XFree( w * GetConVar("uvspeedo_carbon_x"):GetFloat() ),
 		y = UV_UI.Y( h * GetConVar("uvspeedo_carbon_y"):GetFloat() ),
 	}
 

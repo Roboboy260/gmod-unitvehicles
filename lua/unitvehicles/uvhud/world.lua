@@ -224,7 +224,7 @@ UV_UI.racing.world.events = {
 		end)
 	end,
 	ShowResults = function(sortedRacers) -- World
-		local w, h = ScrW(), ScrH()
+		local w, h = UV_GetW(), UV_GetH() -- 16:9 layout area; the panel is centred on wider screens
 
 		--------------------------------------
 
@@ -779,6 +779,13 @@ UV_UI.racing.world.events = {
 				colorbg = Color(66, 194, 222, 50),
 			})
 		end
+	end,
+	onKnockedOut = function(text)
+		UV_UI.racing.world.events.CenterNotification({
+			text = text,
+			color = Color( 137, 242, 248 ),
+			colorbg = Color(66, 194, 222, 50),
+		})
 	end,
 }
 

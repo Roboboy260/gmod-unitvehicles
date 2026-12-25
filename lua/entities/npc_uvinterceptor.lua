@@ -17,7 +17,6 @@ ENT.Contact = "India"
 ENT.Purpose = "To intercept high-speed vehicles and wipe them off the face of the earth. That is if they can keep up."
 ENT.Instruction = "Spawn on/under the vehicle until it shows a spawn effect."
 ENT.Spawnable = false
-ENT.Modelname = "models/props_lab/huladoll.mdl"
 
 local ENT = ENT
 
@@ -37,18 +36,16 @@ if SERVER then
 	local MaxHeatLevel = GetConVar("unitvehicle_unit_maxheat")
 	local HeatLevels = GetConVar("unitvehicle_heatlevels")
 	local PursuitTech = GetConVar("unitvehicle_unit_pursuittech")
-	local DVWaypointsPriority = GetConVar("unitvehicle_dvwaypointspriority")
 	local OptimizeRespawn = GetConVar("unitvehicle_optimizerespawn")
 	local TrafficStreaming = GetConVar("unitvehicle_trafficstreaming") 
 	local Catchup = GetConVar("unitvehicle_unitcatchup")
-	local DVNavigationOptimized = GetConVar("unitvehicle_dvnavioptimized")
-	
 	local UVPathClasses = {
 		["npc_uvpatrol"] = true, ["npc_uvpursuit"] = true, ["npc_uvsupport"] = true,
 		["npc_uvinterceptor"] = true, ["npc_uvcommander"] = true, ["npc_uvspecial"] = true,
 	}
 	
 	function ENT:OnRemove()
+		self:SetPursuitEnemy(nil)
 		if table.HasValue(UVUnitsChasing, self) then
 			table.RemoveByValue(UVUnitsChasing, self)
 		end
@@ -173,14 +170,22 @@ if SERVER then
 	end
 	
 	function ENT:TargetEnemyAdvanced()
+		local assigned = PursuitDistribute:GetBool() and self:GetBalancedPursuitTarget()
+		if IsValid(assigned) and self:Validate(assigned) then
+			local assignedScope = UVGetScope(assigned)
+			if assignedScope and not assignedScope.InCooldown then return assigned end
+		end
+
 		local t = UVWantedTableVehicle
 		local distance, nearest = math.huge, nil --The nearest enemy is the target.
 		local availableEnemies = {}
 		for k, v in pairs(t) do
 			local scope = UVGetScope(v)
+			local d = v:WorldSpaceCenter():DistToSqr(self.v:WorldSpaceCenter())
+
 			if scope.InPursuit then table.insert(availableEnemies, v) end
+
 			if self:Validate(v) and not scope.InCooldown then --Target conditions
-				local d = v:WorldSpaceCenter():DistToSqr(self.v:WorldSpaceCenter())
 				if distance > d then
 					distance = d
 					nearest = v
@@ -188,7 +193,7 @@ if SERVER then
 			end
 		end
 
-		if (not nearest) and #availableEnemies > 0 then
+		if ( not nearest ) and #availableEnemies > 0 then
 			nearest = availableEnemies[math.random(1, #availableEnemies)]
 		end
 		
@@ -199,7 +204,7 @@ if SERVER then
 		if IsValid(self.e) then
 			self.e.TargetingUnit = nil
 		end
-		self.e = nil
+		self:SetPursuitEnemy(nil)
 		self.edriver = nil
 	end
 	
@@ -322,7 +327,7 @@ if SERVER then
 			filter = {self, self.v, target, 'glide_wheel', table.GetKeys(UVUnitVehicles)}
 		})
 		
-		if tr.Fraction < 0.8 then return false end
+		if tr.Fraction < 0.9 then return false end
 		
 		-- local midPoint = (startPos + targetPos) / 2
 		-- local groundCheck = util.TraceLine({
@@ -410,6 +415,135 @@ if SERVER then
 		return false
 		
 	end
+
+	function ENT:DetectObstacles()
+		if not self.v or not self.v.width then
+			return
+		end
+
+		local center = self.v:GetPos()
+		local width = self.v.width/4
+		local length = self.v.length/2
+		local velo = self.v:GetVelocity()
+		local speed = velo:LengthSqr()
+		speed = math.sqrt(speed)
+		
+		local left = Vector(-0,math.Clamp(speed, length, 3000),20)
+		local right = Vector(0,math.Clamp(speed, length, 3000),20)
+		local leftstart = Vector(-width,length,20)
+		local rightstart = Vector(width,length,20)
+
+		if self.v.IsSimfphyscar then
+			left:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+			right:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+			leftstart:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+			rightstart:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+		elseif self.v.IsGlideVehicle or self.v.LVS then
+			left:Rotate(Angle(0, -90, 0))
+			right:Rotate(Angle(0, -90, 0))
+			leftstart:Rotate(Angle(0, -90, 0))
+			rightstart:Rotate(Angle(0, -90, 0))
+		-- elseif self.v.LVS then
+		-- 	left:Rotate(Angle(0, 90, 0))
+		-- 	right:Rotate(Angle(0, 90, 0))
+		-- 	leftstart:Rotate(Angle(0, 90, 0))
+		-- 	rightstart:Rotate(Angle(0, 90, 0))
+		end
+
+		local traceendleft = nil
+		local traceendright = nil
+
+		-- LocalToWorld in this case uses the entity's position instead of worldspacecenter, which can lead to the traces going out of bounds due to the vehicle's origin being offset thanks to the vehicle devs negligence
+		if self.v.IsGlideVehicle or self.v.LVS or self.v.IsSimfphyscar then
+			traceendleft = self.v:LocalToWorld( left + ( Vector( 0, 1, 0 ) * 50 ) )
+			traceendright = self.v:LocalToWorld( right + ( Vector( 0, -1, 0 ) * 50 ) )
+		else
+			traceendleft = self.v:LocalToWorld( left + ( Vector( -1, 0, 0 ) * 50 ) )
+			traceendright = self.v:LocalToWorld( right + ( Vector( 1, 0, 0 ) * 50 ) )
+		end
+		
+		local hull = math.max( width * 0.9, 12 )
+		local mins = Vector( -hull, -hull, -4 )
+		local maxs = Vector( hull, hull, 40 )
+
+		local filter = {}
+		--local constrained = self.v.UVConstrainedEntities or constraint.GetAllConstrainedEntities(self.v)
+
+		-- if constrained then
+		-- 	for _, ent in pairs(constrained) do
+		-- 		if IsValid(ent) then filter[#filter + 1] = ent end
+		-- 	end
+		-- end
+		
+		for ent, _ in pairs( UVUnitVehicles ) do
+			if ent == self.v then continue end
+			filter[#filter + 1] = ent
+		end
+
+		for _, ent in ipairs( ents.FindByClass( "npc_trafficvehicle" ) ) do
+			filter[#filter + 1] = ent
+		end
+
+		for _, ent in ipairs( UVWreckedVehicles ) do
+			filter[#filter + 1] = ent
+		end
+
+		--local tr = util.TraceLine({start = center, endpos = self.v:LocalToWorld( Vector( 1, 0, 0 ) * length * 5 ), mask = MASK_SOLID, filter = {self.v}})
+		local trleft = util.TraceHull( {
+			start = self.v:LocalToWorld(leftstart), 
+			endpos = traceendleft, 
+			mins = mins, 
+			maxs = maxs, 
+			filter = filter, 
+			whitelist = true,
+			ignoreworld = true
+		} )
+		local trright = util.TraceHull( {
+			start = self.v:LocalToWorld(rightstart), 
+			endpos = traceendright, 
+			mins = mins, 
+			maxs = maxs, 
+			filter = filter, 
+			whitelist = true,
+			ignoreworld = true
+		} )
+
+		-- debugoverlay.Line( center, self.v:LocalToWorld( Vector( 1, 0, 0 ) * length * 5 ), .5, Color( 255, 0, 0 ), true )
+		if UVDebugDraw() then
+			debugoverlay.SweptBox( self.v:LocalToWorld(leftstart), traceendleft, mins, maxs, angle_zero, 0.5, Color(0, 0, 255) )
+			debugoverlay.SweptBox( self.v:LocalToWorld(rightstart), traceendright, mins, maxs, angle_zero, 0.5, Color(0, 0, 255) )
+		end
+
+		-- if IsValid(tr.Entity) and tr.Entity.UnitVehicle then
+		-- 	return "fr", tr.Entity:GetVelocity():LengthSqr()
+		-- end
+
+		local trleftvalid = IsValid(trleft.Entity)
+		local trrightvalid = IsValid(trright.Entity)
+
+		local trleftvelo = trleftvalid and trleft.Entity:GetVelocity():LengthSqr() or 0
+		local trrightvelo = trrightvalid and trright.Entity:GetVelocity():LengthSqr() or 0
+
+		if trleftvalid and trrightvalid then
+			return "lr", {trleftvelo, trrightvelo}
+		elseif trleftvalid then
+			return "l", {trleftvelo, 0}
+		elseif trrightvalid then
+			return "r", {0, trrightvelo}
+		end
+		
+		-- if IsValid(trleft.Entity) then
+		-- 	return "l", {trleft.Entity:GetVelocity():LengthSqr(), 0}
+		-- end
+
+		-- if IsValid(trright.Entity) then
+		-- 	return "r", {0, trright.Entity:GetVelocity():LengthSqr()}
+		-- end
+		
+		return false
+
+	end
+
 	
 	function ENT:FriendlyNearbySide()
 		if not self.v or not self.v.width then
@@ -460,10 +594,7 @@ if SERVER then
 	
 	function ENT:PathFindToEnemy(vectors, enemy)
 
-		enemy = enemy or self.e
-		local suspectPos = IsValid(enemy) and enemy:WorldSpaceCenter() or vectors
-
-		if not vectors or not isvector(vectors) or not GetConVar("unitvehicle_pathfinding"):GetBool() or self.NavigateCooldown or self.v.roadblocking then -- or self.NavigateBlind
+		if not vectors or not isvector(vectors) or self.NavigateCooldown or self.v.roadblocking then -- or self.NavigateBlind
 			return self.e and self.e:WorldSpaceCenter() or self.v:WorldSpaceCenter()
 		end
 		
@@ -472,56 +603,9 @@ if SERVER then
 			self.NavigateCooldown = nil 
 		end)
 
-		if DVWaypointsPriority:GetBool() then
-			local enemy_nearest_waypoint = InfMap or nil
-			local friendly_nearest_waypoint = InfMap or nil
-
-			if dvd and not InfMap then
-				local friendly_position = self.v:WorldSpaceCenter()
-
-				enemy_nearest_waypoint = dvd.GetNearestWaypoint( suspectPos )
-				friendly_nearest_waypoint = dvd.GetNearestWaypoint( friendly_position )
-
-				local friendly_waypoint_position = friendly_nearest_waypoint and friendly_nearest_waypoint.Target + ( vector_up * 50 ) or vector_origin
-				local enemy_waypoint_position = enemy_nearest_waypoint and enemy_nearest_waypoint.Target + ( vector_up * 50 ) or vector_origin
-
-				if enemy_nearest_waypoint and not InfMap then
-					local friendly_waypoint_distance = friendly_nearest_waypoint and friendly_waypoint_position:DistToSqr( friendly_position ) or math.huge
-					local enemy_waypoint_distance = enemy_nearest_waypoint.Target:DistToSqr(suspectPos)
-					local comparison_value = ( dvd.WaypointSize or 200 ) ^ 4
-
-					local enemyTooFarFromWaypoint = enemy_waypoint_distance > comparison_value
-					local enemyCanSeeWaypoint = enemy_nearest_waypoint and UVStraightToWaypoint( suspectPos, enemy_waypoint_position )
-					local friendlyTooFarFromWaypoint = friendly_waypoint_distance > comparison_value
-					local friendlyCanSeeWaypoint = friendly_nearest_waypoint and UVStraightToWaypoint( friendly_position, friendly_waypoint_position )
-
-					local friedlyEnemyDistance = friendly_position:DistToSqr(suspectPos)
-					local isFriendlyEnemyTooClose = friedlyEnemyDistance < 500000
-
-					local isInvalid = enemyTooFarFromWaypoint or not enemyCanSeeWaypoint or not friendlyCanSeeWaypoint or isFriendlyEnemyTooClose
-					if isInvalid then enemy_nearest_waypoint = nil end
-				end
-			end
-			
-			if enemy_nearest_waypoint then
-				if ( DVNavigationOptimized:GetBool() and UVNavigateDVWaypointOptimized(self, vectors) ) or ( ( not DVNavigationOptimized:GetBool() ) and UVNavigateDVWaypoint(self, vectors) ) then
-					return
-				elseif not InfMap and UVNavigateNavmesh(self, vectors) then
-					return
-				end
-			else
-				if not InfMap and UVNavigateNavmesh(self, vectors) then
-					return
-				elseif ( DVNavigationOptimized:GetBool() and UVNavigateDVWaypointOptimized(self, vectors) ) or ( ( not DVNavigationOptimized:GetBool() ) and UVNavigateDVWaypoint(self, vectors) ) then
-					return
-				end
-			end
-		else
-			if not InfMap and UVNavigateNavmesh(self, vectors) then
-				return
-			elseif ( DVNavigationOptimized:GetBool() and UVNavigateDVWaypointOptimized(self, vectors) ) or ( ( not DVNavigationOptimized:GetBool() ) and UVNavigateDVWaypoint(self, vectors) ) then
-				return
-			end
+		if UVNavigateRoadNetwork(self, vectors) then return end
+		if not UVRoad_HasNetwork() and UVNavigateDVWaypoint(self, vectors) then
+			return
 		end
 		
 		if next(self.tableroutetoenemy) == nil and not self.NavigateBlind then
@@ -554,6 +638,21 @@ if SERVER then
 			return
 		end
 		
+		--Determine patrol standards
+		if not UVCallLocation then
+			if self.respondingtocall then
+				self.PatrolWaypoint = nil
+				self.respondingtocall = nil
+			end
+			if self.returningtopatrol then
+				self.returningtopatrol = true
+			end
+		else
+			if not self.respondingtocall or not self.returningtopatrol then --Respond to call when not busy
+				self.respondingtocall = true
+			end
+		end
+		
 		if self.PatrolWaypoint then
 			
 			if not self.patrolling then
@@ -574,20 +673,6 @@ if SERVER then
 				self.v:SetHandbrake(false)
 			elseif self.v.IsGlideVehicle then
 				self.v:TriggerInput("Handbrake", 0)
-			end
-			
-			--Determine patrol standards
-			if not UVCallLocation then
-				if self.respondingtocall then
-					self.respondingtocall = nil
-				end
-				if self.returningtopatrol then
-					self.returningtopatrol = true
-				end
-			else
-				if not self.respondingtocall or not self.returningtopatrol then --Respond to call when not busy
-					self.respondingtocall = true
-				end
 			end
 			
 			if not self.respondingtocall and not self.returningtopatrol then
@@ -648,6 +733,7 @@ if SERVER then
 			if not self.respondingtocall and (selfvelocity > self.Speeding or selfvelocity > 1115136) then
 				throttle = 0
 			end
+			throttle = self:ApplyPathCurvatureSpeed(throttle, selfvelocity)
 			if GetConVar("unitvehicle_tractioncontrol"):GetBool() and selfvelocity > 10000 and not self.stuck then
 				if self.v.IsSimfphyscar then
 					if istable(self.v.Wheels) then
@@ -689,7 +775,7 @@ if SERVER then
 					end
 				end
 			end --K turn
-			if self:ObstaclesNearby() or vectdot > 0 and dist:LengthSqr() < (selfvelocity*2) and selfvelocity > 774400 then
+			if vectdot > 0 and dist:LengthSqr() < (selfvelocity*2) and selfvelocity > 774400 then
 				if self.v:GetClass() == "prop_vehicle_jeep" then
 					throttle = 0
 				else
@@ -727,7 +813,7 @@ if SERVER then
 						local WaypointTable = {}
 						for k, v in pairs(self.PatrolWaypoint.Neighbors) do
 							if not dvd.Waypoints[v] then continue end
-							if dvd.Waypoints[v].Group == 0 and (not self.PreviousPatrolWaypoint or self.PreviousPatrolWaypoint["Target"] ~= dvd.Waypoints[v]["Target"]) then
+							if (not self.PreviousPatrolWaypoint or self.PreviousPatrolWaypoint["Target"] ~= dvd.Waypoints[v]["Target"]) then
 								table.insert(WaypointTable, v)
 							end
 						end --Don't turn around
@@ -763,7 +849,7 @@ if SERVER then
 			
 			-- === START OF NEW OBSTACLE DETECTION STOP LOGIC ===
 			local lookDist = math.max(250, speedInUnits)
-			
+		
 			local traceStart = self.v:WorldSpaceCenter()
 			traceStart.z = traceStart.z + self.v.rideheight
 			local carLength = self.v.length or 120
@@ -771,19 +857,7 @@ if SERVER then
 			traceStart = traceStart + (forward * (carLength * 0.5 + 10))
 
 			-- Gather all parts of the vehicle to prevent self-collision in trace
-			local filterTable = {self, self.v}
-			if self.v.UVConstrainedEntities then
-				for _, ent in pairs(self.v.UVConstrainedEntities) do
-					if IsValid(ent) then table.insert(filterTable, ent) end
-				end
-			else
-				local constraints = constraint.GetAllConstrainedEntities(self.v)
-				if constraints then
-					for _, ent in pairs(constraints) do
-						if IsValid(ent) then table.insert(filterTable, ent) end
-					end
-				end
-			end
+			local filterTable = self:GetTraceFilter()
 
 			local trBlock = util.TraceHull({
 				start = traceStart,
@@ -796,13 +870,13 @@ if SERVER then
 			if trBlock.Hit and IsValid(trBlock.Entity) then
 				local hitEnt = trBlock.Entity
 				local class = string.lower(hitEnt:GetClass() or "")
-				
+			
 				-- Ignore wheels entirely to prevent phantom stops
 				if not string.find(class, "wheel") then
 					local isPerson = hitEnt:IsPlayer() or hitEnt:IsNPC() or hitEnt:IsNextBot()
 					local isVehicle = hitEnt:IsVehicle() or string.find(class, "simfphys") or string.find(class, "lvs") or string.find(class, "scar") or string.find(class, "vehicle")
 					local isProp = string.find(class, "prop_")
-					
+				
 					if isPerson or isVehicle or isProp then
 						forceStop = true
 						throttle = 0
@@ -810,7 +884,29 @@ if SERVER then
 					end
 				end
 			end
+			if self:HasPursuitTechHazardAhead(forward, lookDist) then
+				forceStop = true
+				throttle = 0
+				steer = 0
+			end
 			-- === END OF NEW OBSTACLE DETECTION STOP LOGIC ===
+
+			local side, obstVelo = self:DetectObstacles()
+			if obstVelo then
+				if side == "lr" then
+					if selfvelocity - obstVelo[1] > 100000 and selfvelocity - obstVelo[2] > 100000 then
+						throttle = -1
+					end
+				elseif side == "l" then
+					if selfvelocity - obstVelo[1] > 100000 then
+						steer = 1
+					end
+				elseif side == "r" then
+					if selfvelocity - obstVelo[2] > 100000 then
+						steer = -1
+					end
+				end
+			end
 
 			--Emergency Stop
 			if self.emergencystop then
@@ -878,6 +974,10 @@ if SERVER then
 				
 				self.v:PlayerSteerVehicle(self, steer < 0 and -steer or 0, steer > 0 and steer or 0)
 			elseif self.v.IsGlideVehicle then
+				if cffunctions then
+					self.usenitrous = false
+					CFtoggleNitrous( self.v, false )
+				end
 				if forceStop then
 					if selfvelocity > 10000 then
 						if self.v:GetGear() >= 1 then
@@ -1020,6 +1120,12 @@ if SERVER then
 	
 	function ENT:Think()
 		if not IsValid(self.v) then SafeRemoveEntity(self) return end
+		if self.v.roadblocking then
+			self:RoadblockThink()
+			if self.v.roadblocking then return end
+		elseif self.v.UVRoadblock then
+			self.v.UVRoadblock = nil
+		end
 		-- if UVTargeting then return end
 		self:SetPos(self.v:GetPos() + (vector_up * 50))
 		self:SetAngles(self.v:GetPhysicsObject():GetAngles()+Angle(0,180,0))
@@ -1081,23 +1187,27 @@ if SERVER then
 			local closestdistancetosuspect, closestsuspect = r^2
 			local unitpos = self.v:WorldSpaceCenter()
 			for i, w in pairs(suspects) do
-				local scope = UVGetScope(w)
-				if scope.InPursuit then
-					local distance = unitpos:DistToSqr(w:WorldSpaceCenter())
-					if distance < closestdistancetosuspect then
-						closestdistancetosuspect, closestsuspect = distance, w
-						closestscope = scope
-					end
+				local distance = unitpos:DistToSqr(w:WorldSpaceCenter())
+				if distance < closestdistancetosuspect then
+					closestdistancetosuspect, closestsuspect = distance, w
+					closestscope = scope
 				end
 			end
-			local straightToEnemy = closestsuspect and closestsuspect.inunitview
-			if closestsuspect ~= self.e and straightToEnemy then
-				self.e = closestsuspect
-				eScope = closestscope
-				UVCalm = nil
-				local chatterchance = math.random(1,10)
-				if chatterchance == 1 and Chatter:GetBool() and IsValid(self.v) then
-					UVChatterFoundMultipleEnemies(self) 
+
+			local assigned if PursuitDistribute:GetBool() then
+				assigned = self:GetBalancedPursuitTarget()
+			else assigned = self:GetClosestPursuitTarget() end
+
+			if assigned ~= self.e then
+				self:InvalidateNavigationPath()
+				self:SetPursuitEnemy(IsValid(assigned) and assigned or nil)
+				eScope = IsValid(self.e) and UVGetScope(self.e) or nil
+				if IsValid(self.e) then
+					UVCalm = nil
+					local chatterchance = math.random(1,10)
+					if chatterchance == 1 and Chatter:GetBool() and IsValid(self.v) then
+						UVChatterFoundMultipleEnemies(self)
+					end
 				end
 			end
 			if closestdistancetosuspect > 100000000 and 
@@ -1151,7 +1261,7 @@ if SERVER then
 				local enemy = self:TargetEnemyAdvanced() --Find an ongoing pursuit.
 				if IsValid(enemy) then
 					self.idle = nil
-					self.e = enemy
+					self:SetPursuitEnemy(enemy)
 					eScope = IsValid(self.e) and UVGetScope(self.e) or nil
 					if not enemy.UVWanted then
 						enemy.UVWanted = enemy
@@ -1177,7 +1287,7 @@ if SERVER then
 					local scope = UVGetScope(enemy)
 					local isPursuable = scope.Bounty >= GetConVar("unitvehicle_unit_heatminimumbounty1"):GetInt() or ( UVTargeting and scope.FinesDue >= 500 )
 					if IsValid(enemy) and not isPursuable then
-						self.e = enemy
+						self:SetPursuitEnemy(enemy)
 						eScope = IsValid(self.e) and UVGetScope(self.e) or nil
 					
 						if not enemy.UVWanted then
@@ -1271,9 +1381,7 @@ if SERVER then
 			local suspectLocal = self.e:WorldToLocal(suspectPos)
 			
 			-- pursuit tactic
-			local forward = self.__vehicleForward or (self.v.IsSimfphyscar and self.v:LocalToWorldAngles(self.v.VehicleData.LocalAngForward):Forward() or self.v:GetForward())
-			self.__vehicleForward = forward
-			
+			local forward = (self.v.IsSimfphyscar and self.v:LocalToWorldAngles(self.v.VehicleData.LocalAngForward):Forward() or self.v:GetForward())
 			local enemyVel = self.e:GetVelocity()
 			local enemyVelLenSqr = enemyVel:LengthSqr()
 			local eedistNorm = eedist:GetNormalized()
@@ -1294,44 +1402,38 @@ if SERVER then
 				self:PickOvertakePoint()
 			end
 
-			local suspectOnWaypointGrid = true
-			if dvd and next(dvd.Waypoints or {}) ~= nil and not InfMap then
-				local nearestToSuspect = dvd.GetNearestWaypoint(suspectPos)
-				if nearestToSuspect then
-					local waypointSize = dvd.WaypointSize or 200
-					local maxDistSqr = waypointSize ^ 4
-					suspectOnWaypointGrid = nearestToSuspect.Target:DistToSqr(suspectPos) <= maxDistSqr
-				else
-					suspectOnWaypointGrid = false
-				end
-			end
+			local suspectOnRoad = UVRoad_IsOnRoad(suspectPos, self.e)
 			
 			self.tableroutetoenemy = self.tableroutetoenemy or {}
-			local straightToEnemy = self:StraightToTarget(self.e, true)
-			local distanceCheck = true
-			if DVWaypointsDistanceBased:GetBool() then
-				distanceCheck = eedistSqr <= 1000000
-			end
+			local straightToEnemy = self:StraightToTarget(self.e, false)
+			local distanceCheck = eedistSqr <= 1500000
+			-- if DVWaypointsDistanceBased:GetBool() then
+			-- 	distanceCheck = eedistSqr <= 1500000
+			-- end
 			local suspectInView = not (eScope and eScope.EnemyEscaping) and straightToEnemy
-			local shouldGoTowards = (suspectHeadingAwayFromNPC or suspectPulledOver or not suspectOnWaypointGrid)
+			local shouldGoTowards = (suspectHeadingAwayFromNPC or suspectPulledOver or not suspectOnRoad)
 			local useDirectDriveBranch = suspectInView and shouldGoTowards and distanceCheck
 			-- if suspectSameDirectionAsNPC and not suspectPulledOver then
 			-- 	useDirectDriveBranch = suspectInView and distanceCheck
 			-- end
-			-- if suspectSameDirectionAsNPC and not suspectPulledOver and not suspectOnWaypointGrid and suspectBehindNPC then
+			-- if suspectSameDirectionAsNPC and not suspectPulledOver and not suspectOnRoad and suspectBehindNPC then
 			-- 	followSuspectHeadingOnGrid = false
 			-- end
-			local followSuspectHeadingOnGrid = (suspectOnWaypointGrid and suspectBehindNPC and suspectSameDirectionAsNPC) or (InfMap and suspectOnWaypointGrid and suspectSameDirectionAsNPC and not suspectInView)
+			local followSuspectHeadingOnGrid = (suspectOnRoad and suspectBehindNPC and suspectSameDirectionAsNPC) or (InfMap and suspectOnRoad and suspectSameDirectionAsNPC and not suspectInView)
 			if InfMap and eedistSqr > 1000000 and not suspectBehindNPC then followSuspectHeadingOnGrid = false end
 			local obstaclesNearbySide = self:ObstaclesNearbySide()
 
-			if InfMap and ( suspectSameDirectionAsNPC and not suspectPulledOver and suspectOnWaypointGrid and ( not suspectInView or suspectBehindNPC ) ) then
+			if InfMap and ( suspectSameDirectionAsNPC and not suspectPulledOver and suspectOnRoad and ( not suspectInView or suspectBehindNPC ) ) then
 				followSuspectHeadingOnGrid = true
 				useDirectDriveBranch = false
 			end
 
+			if ( suspectInView and distanceCheck ) or ( suspectInView and not suspectOnRoad ) then
+				useDirectDriveBranch = true
+			end
+
 			if useDirectDriveBranch then
-				if (not suspectOnWaypointGrid or suspectHeadingAwayFromNPC or suspectPulledOver) and next(self.tableroutetoenemy) ~= nil then
+				if (not suspectOnRoad or suspectHeadingAwayFromNPC or suspectPulledOver) and next(self.tableroutetoenemy) ~= nil then
 					self:InvalidateNavigationPath()
 				end
 				if self.NavigateBlind then
@@ -1349,56 +1451,56 @@ if SERVER then
 				else
 					self.targetpos = (point + self.e:GetVelocity())
 				end
-			elseif followSuspectHeadingOnGrid then
-				local suspectDir = enemyVelLenSqr > 0 and enemyVel:GetNormalized() or forward
-				local aheadDist = 2000
-				local aheadTarget = suspectPos + suspectDir * aheadDist
-				local myPos = self.v:WorldSpaceCenter()
-				local Waypoint, WaypointID = dvd.GetNearestWaypoint(myPos)
+			-- elseif followSuspectHeadingOnGrid then
+			-- 	local suspectDir = enemyVelLenSqr > 0 and enemyVel:GetNormalized() or forward
+			-- 	local aheadDist = 2000
+			-- 	local aheadTarget = suspectPos + suspectDir * aheadDist
+			-- 	local myPos = self.v:WorldSpaceCenter()
+			-- 	local Waypoint, WaypointID = dvd.GetNearestWaypoint(myPos)
 				
-				self.targetpos = myPos + suspectDir * 2000
-				if Waypoint and Waypoint.Target then
-					-- searches for waypoints that are neighboring the nearest waypoint to unit (right way)
-					local laneStart = Waypoint.Target
-					local neighborTarget
-					local bestDot = -1
-					if Waypoint.Neighbors then	
-						for _, n in pairs( Waypoint.Neighbors ) do
-							local waypoint = dvd.Waypoints[n]
-							local dir = ( waypoint.Target - laneStart ):GetNormalized()
-							local dot = dir:Dot( suspectDir )
-							if dot > bestDot then
-								bestDot = dot
-								neighborTarget = waypoint.Target
-							end
-						end
-					end
-					-- if we can't find any viable neighbors then we can assume that the pursuit is going the wrong way,
-					-- for which we must look for waypoints that connect to the nearest waypoint
-					-- (tried to keep it optimized ¯\_(ツ)_/¯)
-					if 0 > bestDot then
-						local possibleNeighbors = {}
-						local bestDot = -1
+			-- 	self.targetpos = myPos + suspectDir * 2000
+			-- 	if Waypoint and Waypoint.Target then
+			-- 		-- searches for waypoints that are neighboring the nearest waypoint to unit (right way)
+			-- 		local laneStart = Waypoint.Target
+			-- 		local neighborTarget
+			-- 		local bestDot = -1
+			-- 		if Waypoint.Neighbors then	
+			-- 			for _, n in pairs( Waypoint.Neighbors ) do
+			-- 				local waypoint = dvd.Waypoints[n]
+			-- 				local dir = ( waypoint.Target - laneStart ):GetNormalized()
+			-- 				local dot = dir:Dot( suspectDir )
+			-- 				if dot > bestDot then
+			-- 					bestDot = dot
+			-- 					neighborTarget = waypoint.Target
+			-- 				end
+			-- 			end
+			-- 		end
+			-- 		-- if we can't find any viable neighbors then we can assume that the pursuit is going the wrong way,
+			-- 		-- for which we must look for waypoints that connect to the nearest waypoint
+			-- 		-- (tried to keep it optimized ¯\_(ツ)_/¯)
+			-- 		if 0 > bestDot then
+			-- 			local possibleNeighbors = {}
+			-- 			local bestDot = -1
 						
-						for _, waypoint in pairs( dvd.Waypoints ) do
-							if not waypoint.Neighbors then continue end
-							if not table.HasValue( waypoint.Neighbors, WaypointID ) then continue end
+			-- 			for _, waypoint in pairs( dvd.Waypoints ) do
+			-- 				if not waypoint.Neighbors then continue end
+			-- 				if not table.HasValue( waypoint.Neighbors, WaypointID ) then continue end
 							
-							local direction = ( waypoint.Target - laneStart ):GetNormalized()
-							local dot = direction:Dot( suspectDir )
+			-- 				local direction = ( waypoint.Target - laneStart ):GetNormalized()
+			-- 				local dot = direction:Dot( suspectDir )
 							
-							if dot > bestDot then
-								bestDot = dot
-								neighborTarget = waypoint.Target
-							end
-						end
-					end
-					if neighborTarget then
-						self.targetpos = neighborTarget
-					else
-						self.targetpos = myPos + suspectDir * 2000
-					end
-				end
+			-- 				if dot > bestDot then
+			-- 					bestDot = dot
+			-- 					neighborTarget = waypoint.Target
+			-- 				end
+			-- 			end
+			-- 		end
+			-- 		if neighborTarget then
+			-- 			self.targetpos = neighborTarget
+			-- 		else
+			-- 			self.targetpos = myPos + suspectDir * 2000
+			-- 		end
+			-- 	end
 			else
 				self:TryRefreshPathToTarget(self.e)
 				self.targetpos = self:DriveOnPath()
@@ -1481,10 +1583,28 @@ if SERVER then
 			if not (ph and IsValid(ph)) then return end
 			local eph = self.e:GetPhysicsObject() --Get enemy's physics
 			if not (eph and IsValid(eph)) then return end
-			local obstaclesNearby = self:ObstaclesNearby()
 			
 			--Unique driving techniques
-			if ((eScope and eScope.EnemyEscaping) or not straightToEnemy) and not self.stuck then
+			if not useDirectDriveBranch and not distanceCheck then
+				if self.stuck then
+					if right.z > 0 then steer = -1 else steer = 1 end
+					if (eScope and eScope.EnemyEscaping) then throttle = -1 else throttle = throttle * -1 end
+				elseif distDotForward < 0 then
+					if vectdot > 0 then
+						if right.z > 0 then
+							steer = -1
+						else
+							steer = 1
+						end
+					else
+						if right.z < 0 then
+							steer = -1
+						else
+							steer = 1
+						end
+					end
+				end --K turn
+			elseif ((eScope and eScope.EnemyEscaping) or not straightToEnemy) and not self.stuck then
 				if distDotForward < 0 and not self.stuck then
 					if vectdot > 0 then
 						if right.z > 0 then 
@@ -1517,9 +1637,6 @@ if SERVER then
 						end
 					end
 				end
-				if obstaclesNearby then
-					forceStop = true
-				end --Slow down
 			elseif (distSqr > 250000 or distSqr < 250000 and not straightToEnemy) and self.stuck then --No eyes on the target
 				if right.z > 0 then steer = -1 else steer = 1 end
 				if (eScope and eScope.EnemyEscaping) then throttle = -1 else throttle = throttle * -1 end
@@ -1535,7 +1652,7 @@ if SERVER then
 					forceStop = true
 				end
 			else --Getting unstuck
-				if edistDotForward < 0 and (edist2DSqr > 100000 or self.formationpoint) and eevectdot < 0 then
+				if edistDotForward < 0 and (edist2DSqr > 100000 or self.formationpoint) and eevectdot < 0 and distanceCheck then
 					if eeevectdot > 0 or enemyvelocity < 100000 then
 						throttle = 0
 						if self.v.IsSimfphyscar or self.v.IsGlideVehicle then
@@ -1552,9 +1669,6 @@ if SERVER then
 								throttle = 0
 							end
 						end
-						if obstaclesNearby then
-							throttle = -1
-						end --Slow down
 					end
 				end --U turn/rolling roadblock
 				if distDotForward < 0 and dist2DSqr > 250000 and vectdot > 0 and not self.stuck then
@@ -1570,7 +1684,7 @@ if SERVER then
 				if selfvelocity > enemyvelocity and edistDotForward > 0 and edistDotEForward > 0 and eevectdot > 0 and eeevectdot > 0 and edist2DSqr < 100000 and enemyvelocity > 250000 then
 					if self.aggressive and not self.formationpoint and eright.z > -0.25 and eright.z < 0.25 then steer = 0 end
 				end --PIT technique/get infront
-				if enemyvelocity < 100000 and dist2DSqr < selfvelocity then
+				if enemyvelocity < 100000 and dist2DSqr < selfvelocity and distanceCheck then
 					if self.v.IsSimfphyscar or self.v.IsGlideVehicle then
 						throttle = throttle * -1
 					else
@@ -1614,38 +1728,14 @@ if SERVER then
 						end
 					end
 				end --Herding technique
-				if enemyvelocity < 30976 and dist2DSqr < 100000 and straightToEnemy then
+				if enemyvelocity < 30976 and dist2DSqr < 100000 and straightToEnemy and distanceCheck then
 					throttle = 0 
 					if vectdot < 0 or eright.z > -0.2 and eright.z < 0.2 then self:UVHandbrakeOn() end
 				end --Pinning/boxing in
 			end
-			
-			--Roadblocking
-			if self.v.roadblocking then
-				if not self.v.UVRoadblock then
-					self.v.UVRoadblock = self.v
-				end
 
-				self:UVHandbrakeOn()
-
-				if not self.v.roadblockingmissed and eeevectdot > 0 and self.v.roadblocking and straightToEnemy then
-					self.v.roadblockingmissed = true
-					
-					if self.v.disperse then
-						self.v.roadblocking = nil
-					end
-
-					if Chatter:GetBool() then
-						UVChatterRoadblockMissed(self)
-					end
-				end
-			else
-				if self.v.UVRoadblock then
-					self.v.UVRoadblock = nil
-				end
-			end
-			
 			--Awareness to friendly vehicles
+			if useDirectDriveBranch or distanceCheck then
 			local t = UVUnitVehicles
 			local distance, nearest = math.huge, nil --The nearest friendly.
 			for k, f in pairs(t) do
@@ -1681,15 +1771,35 @@ if SERVER then
 						end -- Surronding target vehicles
 					end
 				end
-			end	
-			
+			end
+			end
+
+			local side, obstVelo = self:DetectObstacles()
+			if obstVelo then
+				if side == "lr" then
+					if selfvelocity - obstVelo[1] > 100000 and selfvelocity - obstVelo[2] > 100000 then
+						throttle = -1
+					end
+				elseif side == "l" then
+					if selfvelocity - obstVelo[1] > 100000 then
+						steer = 1
+					end
+				elseif side == "r" then
+					if selfvelocity - obstVelo[2] > 100000 then
+						steer = -1
+					end
+				end
+			end
+
+			throttle = self:ApplyPathCurvatureSpeed(throttle, selfvelocity)
+
 			-- PURSUIT TECH
 			if self.v.PursuitTech and PursuitTech:GetBool() then
 				for i, v in pairs(self.v.PursuitTech) do
 					if v.Tech == 'Repair Kit' then
 						if self.v.IsGlideVehicle then
 							if self.v:GetChassisHealth() <= (self.v.MaxChassisHealth / 3) then
-								self:DeployWeapon(self.v, k)
+								self:DeployWeapon(self.v, i)
 							else
 								for _, v in pairs(self.v.wheels) do
 									if IsValid(v) and v.bursted and not self.repairtimer then
@@ -1698,7 +1808,7 @@ if SERVER then
 
 										timer.Create(id, 1, 1, function()
 											if IsValid(self.v) then
-												self:DeployWeapon(self.v, k)
+												self:DeployWeapon(self.v, i)
 												timer.Simple(5, function() self.repairtimer = false; end)
 											end
 										end)
@@ -1708,7 +1818,7 @@ if SERVER then
 							end
 						elseif self.v.IsSimfphyscar then
 							if self.v:GetCurHealth() <= (self.v:GetMaxHealth() / 3) then
-								self:DeployWeapon(self.v, k)
+								self:DeployWeapon(self.v, i)
 							else
 								for _, wheel in pairs(self.v.Wheels) do
 									if IsValid(wheel) and wheel:GetDamaged() and not self.repairtimer then
@@ -1717,7 +1827,7 @@ if SERVER then
 
 										timer.Create(id, 1, 1, function()
 											if IsValid(self.v) then
-												self:DeployWeapon(self.v, k)
+												self:DeployWeapon(self.v, i)
 												timer.Simple(5, function() self.repairtimer = false; end)
 											end
 										end)
@@ -1727,7 +1837,7 @@ if SERVER then
 							end
 						elseif vcmod_main and self.v:GetClass() == "prop_vehicle_jeep" then
 							if self.v:VC_getHealth() and self.v:VC_getHealthMax() and self.v:VC_getHealth() <= (self.v:VC_getHealthMax() / 3) then
-								self:DeployWeapon(self.v, k)
+								self:DeployWeapon(self.v, i)
 							end
 						end
 					elseif not (self.v.roadblocking or UVCalm or (eScope and eScope.EnemyEscaping) or not self.aggressive or self.v.rhino) then
@@ -1855,7 +1965,7 @@ if SERVER then
 			end
 			
 			if GetConVar("unitvehicle_tractioncontrol"):GetBool() and selfvelocity > 10000 and not self.stuck then
-				if not (eScope and eScope.EnemyEscaping) and straightToEnemy and self.metwithenemy then
+				if (useDirectDriveBranch or distanceCheck) and not (eScope and eScope.EnemyEscaping) and straightToEnemy and self.metwithenemy then
 					if math.abs(steer) > 0.5 and selfvelocity > math.max(250000, enemyvelocity) then
 						forceStop = true
 					end --Cornering
@@ -1884,13 +1994,12 @@ if SERVER then
 						self.AI_ThrottleMul = math.min(self.AI_ThrottleMul + recoverRate, 1)
 					end
 					throttle = throttle * self.AI_ThrottleMul --Glide traction control
-					self.usenitrous = UVCFEligibleToUse(self) and self.AI_ThrottleMul == 1 and true or false
 					if dist2DSqr > 250000 and vectdot < 0 and distDotForward > 0 and (right.z > 0.75 or right.z < -0.75) and not self.stuck then
 						steer = 0
 						throttle = 1
 					end --Straighten out
 				else
-					if vectdot > 0 and evectdot > 0 and distDotForward > 0 and dist2DSqr > 250000 and straightToEnemy then
+					if (useDirectDriveBranch or distanceCheck) and vectdot > 0 and evectdot > 0 and distDotForward > 0 and dist2DSqr > 250000 and straightToEnemy then
 						local maththrottle = throttle - math.abs(steer)
 						if maththrottle >= 0 then
 							throttle = maththrottle
@@ -1898,12 +2007,7 @@ if SERVER then
 					end --Cornering
 				end
 			end
-			
-			if self.v.roadblocking then
-				throttle = 0
-				steer = 0
-			end
-			
+
 			if IsValid(self.v.grappler) then
 				forceStop = true --Slow down when grappling
 			end
@@ -1918,6 +2022,8 @@ if SERVER then
 				self.moving = CurTime()
 			end
 			
+			throttle = self:GetSuspectMatchSpeed( throttle, straightToEnemy, eedistSqr, eedistDotForward, selfvelocity, enemyvelocity, eevectdot, eeevectdot )
+
 			--Set throttle/steering
 			if self.v.IsScar then
 				if forceStop then
@@ -1964,6 +2070,9 @@ if SERVER then
 				self.v:PlayerSteerVehicle(self, steer < 0 and -steer or 0, steer > 0 and steer or 0)
 			elseif self.v.IsGlideVehicle then
 				if cffunctions then
+					local tractionOn = GetConVar("unitvehicle_tractioncontrol"):GetBool()
+					local gripOk = not tractionOn or (self.AI_ThrottleMul or 1) >= 1
+					self.usenitrous = gripOk and throttle > 0 and not forceStop and not self.stuck and UVCFUnitShouldUseNitrous(self, visualOnEnemy, eedistSqr, selfvelocity, enemyvelocity, not suspectBehindNPC)
 					CFtoggleNitrous( self.v, self.usenitrous )
 				end
 				if forceStop then
@@ -2051,7 +2160,10 @@ if SERVER then
 	end
 	
 	function ENT:Initialize()
-		if next(dvd.Waypoints) == nil then
+		local hasDV = dvd and dvd.Waypoints and next(dvd.Waypoints) ~= nil
+		local hasRoad = UVRoad_HasNetwork()
+
+		if not hasDV and not hasRoad then
 			net.Start("UV_OpenDVWarning")
 			net.Broadcast() -- or target a specific player
 			SafeRemoveEntity(self)
@@ -2061,7 +2173,6 @@ if SERVER then
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
 		self:SetSolid(SOLID_NONE)
-		self:SetModel(self.Modelname)
 		self:SetHealth(-1)
 		self.bountytimer = CurTime()
 		self.callsign = "uv.unit.interceptor"
@@ -2358,7 +2469,6 @@ else --if CLIENT
 		self:SetNoDraw(true)
 		self:SetMoveType(MOVETYPE_NONE)
 		self:SetSolid(SOLID_NONE)
-		self:SetModel(self.Modelname)
 	end
 end --if SERVER
 

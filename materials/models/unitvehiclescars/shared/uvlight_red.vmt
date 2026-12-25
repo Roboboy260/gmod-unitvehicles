@@ -1,0 +1,15 @@
+UnlitGeneric
+{
+	"$basetexture" "models\unitvehiclescars\shared\uvlight_red.vtf"
+
+	"$model" 1
+	"$colorfix" "{255 255 255}"
+	"Proxies"
+	{
+		"Equals"
+		{
+			srcVar1 $colorfix
+			resultVar $color
+		}
+	}
+}

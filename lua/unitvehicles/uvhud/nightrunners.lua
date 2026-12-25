@@ -206,7 +206,7 @@ UV_UI.racing.nightrunners.events = {
 
 			resultPanel:RequestFocus()
 			gui.EnableScreenClicker(true)
-			draw.SimpleText( "RESULTS", "UVNightRunnersFont-Big", UV_UI.X(w * 0.5), h * 0.2, Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
+			draw.SimpleText( "RESULTS", "UVNightRunnersFont-Big", (w * 0.5), h * 0.2, Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
 
 			local newLineIndex = 0
 			
@@ -214,21 +214,21 @@ UV_UI.racing.nightrunners.events = {
 				newLineIndex = newLineIndex + 1
 				local racer = sortedRacers[i]
 				if not racer then break end
-				draw.SimpleText( string.upper( lang("uv.race.pos.num." .. i) ), "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.26), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
-				draw.SimpleText( racer.array.Name, "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.33), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
+				draw.SimpleText( string.upper( lang("uv.race.pos.num." .. i) ), "UVNightRunnersFontNonItalic", (w * 0.26), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
+				draw.SimpleText( racer.array.Name, "UVNightRunnersFontNonItalic", (w * 0.33), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
 				local totalTime = racer.array.TotalTime and NightRunners_FormatRaceTime( racer.array.TotalTime ) or "DNF"
-				draw.SimpleText( totalTime, "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.73 ), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP )
+				draw.SimpleText( totalTime, "UVNightRunnersFontNonItalic", (w * 0.73), h * 0.3 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP )
 			end
 
-			draw.SimpleText( currentPage .. " / " .. maxPages, "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.5), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
+			draw.SimpleText( currentPage .. " / " .. maxPages, "UVNightRunnersFontNonItalic", (w * 0.5), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
 			if currentPage > 1 then
-				draw.SimpleText( "< ", "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.45), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
+				draw.SimpleText( "< ", "UVNightRunnersFontNonItalic", (w * 0.45), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
 			end
 			if currentPage < maxPages then
-				draw.SimpleText( " >", "UVNightRunnersFontNonItalic", UV_UI.X(w * 0.55), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP )
+				draw.SimpleText( " >", "UVNightRunnersFontNonItalic", (w * 0.55), h * 0.45 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP )
 			end
-			draw.SimpleText( "[SCROLL]: SWITCH PAGE", "UVNightRunnersFont-SmallNonItalic", UV_UI.X(w * 0.5), h * 0.53 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
-			draw.SimpleText( "[JUMP/MOUSELEFT]: CLOSE", "UVNightRunnersFont-SmallNonItalic", UV_UI.X(w * 0.5), h * 0.56 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
+			draw.SimpleText( "[SCROLL]: SWITCH PAGE", "UVNightRunnersFont-SmallNonItalic", (w * 0.5), h * 0.53 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
+			draw.SimpleText( "[JUMP/MOUSELEFT]: CLOSE", "UVNightRunnersFont-SmallNonItalic", (w * 0.5), h * 0.56 + (newLineIndex * UV.ScaleH(100)), Color( 255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
 		end
     end,
 

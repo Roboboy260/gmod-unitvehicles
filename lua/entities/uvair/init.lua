@@ -87,6 +87,7 @@ function ENT:Initialize()
 	self.LastUpdate = CurTime()
 	self.ReplicTime = CurTime()
 	self.Downed = false
+	self:SetMaxHealth(500)
 	self:SetHealth(500)
 	self:SetCustomCollisionCheck(true)
 	
@@ -520,7 +521,7 @@ function ENT:PhysicsUpdate()
 		end
 
 		local eScope = UVGetScope(target)
-		if isValidTarget and not (eScope and eScope.EnemyEscaping) and not UVJammerDeployed then
+		if isValidTarget and not (eScope and eScope.EnemyEscaping) and not UVIsEntityJammed(self) then
 			if self:GetVelocity():LengthSqr() <= (self:DistIgnoreZ((targetpos+target:GetVelocity()))^2) and not (self:DistIgnoreZ(targetpos) <= 500 and self:IsSeeTarget()) then
 				self:FlyTo(targetpos)
 			else
@@ -532,7 +533,7 @@ function ENT:PhysicsUpdate()
 				self.CloseToTarget = true
 			end
 		else
-			if UVJammerDeployed then
+			if UVIsEntityJammed(self) then
 				self:SlowDown()
 				self:SelfRotate()
 			else
@@ -704,7 +705,7 @@ function ENT:RotateAround(pos)
 	vel = LocalToWorld(vel,Angle(),Vector(),ang)
 	self.phys:SetVelocity(vel)
 
-	if UVJammerDeployed then
+	if UVIsEntityJammed(self) then
 		self.RotateVelocity = -45
 	end
 end
@@ -810,6 +811,24 @@ function ENT:OnTakeDamage(dmg)
 	end
 end
 
+function ENT:TakePursuitTechHit(upgraded)
+	if not self.damaged and not upgraded then
+		self.damaged = true
+		self:SetHealth(self:Health()/2)
+		ParticleEffectAttach("smoke_burning_engine_01", PATTACH_ABSORIGIN_FOLLOW, self, 0)
+		if Chatter:GetBool() then
+			UVSoundChatter(self, self.voice, "hit")
+		end
+	else
+		MathCrash = math.random(1,2)
+		if MathCrash == 1 then
+			self:StartCrush()
+		else
+			self:Explode()
+		end
+	end
+end
+
 function ENT:StartCrush()
 	self.disengaging = nil
 	self.Downed = true
@@ -854,13 +873,15 @@ function ENT:StartCrush()
 		end
 		local bountyplus = (UVUBountyAir:GetInt())*(UVComboBounty)
 		local bounty = string.Comma(bountyplus)
-		if self:GetTarget():IsVehicle() then 
-			if UVGetDriver(self:GetTarget()) and UVGetDriver(self:GetTarget()):IsPlayer() then 
-				UVNotifyCenter({UVGetDriver(self:GetTarget())}, "uv.hud.combo", "UNITS_DISABLED", "uv.unit.helicopter", 'Helicopter', bountyplus, UVComboBounty, UVGetDriver(self:GetTarget()):IsPlayer())
-			end 
+		local target = self:GetTarget()
+		if IsValid(target) and target:IsVehicle() then
+			local driver = UVGetDriver(target)
+			if IsValid(driver) and driver:IsPlayer() then
+				UVNotifyCenter({driver}, "uv.hud.combo", "UNITS_DISABLED", "uv.unit.helicopter", 'Helicopter', bountyplus, UVComboBounty, driver:IsPlayer())
+			end
 		end
 		UVWrecks = UVWrecks + 1
-		local scope = UVGetScope(self:GetTarget())
+		local scope = IsValid(target) and UVGetScope(target) or nil
 		if scope then
 			scope.Wrecks = scope.Wrecks + 1
 			scope.Bounty = scope.Bounty + bountyplus

@@ -435,7 +435,7 @@ UV_UI.racing.carbon.events = {
         ResultPanel = vgui.Create("DPanel", vgui.GetWorldPanel())
         ResultPanel:Add(OK)
         ResultPanel:SetSize(w, h)
-        -- ResultPanel:SetPos(0, 0)
+        -- ResultPanel:SetPos(UV_UI.AnchorC(0), 0)
         ResultPanel:SetMouseInputEnabled(true)
         ResultPanel:SetKeyboardInputEnabled(false)
         ResultPanel:SetZPos(32767)
@@ -444,7 +444,7 @@ UV_UI.racing.carbon.events = {
         local overshootY = h * 0.1  -- drops 10% below target before bouncing back
         local startY = -h           -- start fully above the screen
         
-        ResultPanel:SetPos(0, startY)
+        ResultPanel:SetPos(UV_UI.AnchorC(0), startY)
         
         local animTime = 0.33
         local bounceTime = 0.1
@@ -457,14 +457,14 @@ UV_UI.racing.carbon.events = {
                 if elapsed < animTime - bounceTime then
                     local frac = elapsed / (animTime - bounceTime)
                     local y = Lerp(frac, startY, overshootY)
-                    ResultPanel:SetPos(0, y)
+                    ResultPanel:SetPos(UV_UI.AnchorC(0), y)
                 else
                     local frac = (elapsed - (animTime - bounceTime)) / bounceTime
                     local y = Lerp(frac, overshootY, targetY)
-                    ResultPanel:SetPos(0, y)
+                    ResultPanel:SetPos(UV_UI.AnchorC(0), y)
                 end
             else
-                ResultPanel:SetPos(0, targetY)
+                ResultPanel:SetPos(UV_UI.AnchorC(0), targetY)
                 hook.Remove("Think", "ResultPanelEntranceAnim")
             end
         end)
@@ -496,7 +496,7 @@ UV_UI.racing.carbon.events = {
                 if elapsed < animTime then
                     local frac = elapsed / animTime
                     local y = Lerp(frac, startY, endY)
-                    panel:SetPos(0, y)
+                    panel:SetPos(UV_UI.AnchorC(0), y)
                 else
                     panel:Remove()
                     hook.Remove("Think", "ResultPanelExitAnim")
@@ -576,6 +576,7 @@ UV_UI.racing.carbon.events = {
         end)
         
         ResultPanel.Paint = function(self, w, h)
+			local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
 			local alttext = math.floor(CurTime() / 5) % 2 == 1
             local timeremaining = math.ceil(timetotal - (CurTime() - timestart))
             local lang = UVString
@@ -583,7 +584,7 @@ UV_UI.racing.carbon.events = {
             -- Main black BG
             surface.SetMaterial(UVMaterials['BG_BIG_CARBON'])
             surface.SetDrawColor( 0, 0, 0, 225 )
-            surface.DrawTexturedRect( 0, 0, w, h)
+            surface.DrawTexturedRect(bx, 0, bw, h)
             
             -- Upper Results Tab
             surface.SetDrawColor( 0, 0, 0, 200 )
@@ -717,6 +718,7 @@ UV_UI.racing.carbon.events = {
             end
             
         end
+        UV_UI.AllowBleed(ResultPanel)
         
         function OK:DoClick() 
             hook.Remove("CreateMove", "JumpKeyCloseResults")
@@ -1110,6 +1112,15 @@ UV_UI.racing.carbon.events = {
 			})
 		end
 	end,
+
+	onKnockedOut = function(text)
+		UV_UI.racing.carbon.events.CenterNotification({
+			text = text,
+			noIcon = true,
+			immediate = true,
+			flyUp = true
+		})
+	end,
 }
 
 UV_UI.pursuit.carbon.events = {
@@ -1248,7 +1259,7 @@ UV_UI.pursuit.carbon.events = {
         ResultPanel = vgui.Create("DPanel", vgui.GetWorldPanel())
         ResultPanel:Add(OK)
         ResultPanel:SetSize(w, h)
-        -- ResultPanel:SetPos(0, 0)
+        -- ResultPanel:SetPos(UV_UI.AnchorC(0), 0)
         ResultPanel:SetMouseInputEnabled(true)
         ResultPanel:SetKeyboardInputEnabled(false)
         ResultPanel:SetZPos(32767)
@@ -1257,7 +1268,7 @@ UV_UI.pursuit.carbon.events = {
         local overshootY = h * 0.1  -- drops 10% below target before bouncing back
         local startY = -h           -- start fully above the screen
         
-        ResultPanel:SetPos(0, startY)
+        ResultPanel:SetPos(UV_UI.AnchorC(0), startY)
         
         local animTime = 0.33
         local bounceTime = 0.1
@@ -1270,14 +1281,14 @@ UV_UI.pursuit.carbon.events = {
                 if elapsed < animTime - bounceTime then
                     local frac = elapsed / (animTime - bounceTime)
                     local y = Lerp(frac, startY, overshootY)
-                    ResultPanel:SetPos(0, y)
+                    ResultPanel:SetPos(UV_UI.AnchorC(0), y)
                 else
                     local frac = (elapsed - (animTime - bounceTime)) / bounceTime
                     local y = Lerp(frac, overshootY, targetY)
-                    ResultPanel:SetPos(0, y)
+                    ResultPanel:SetPos(UV_UI.AnchorC(0), y)
                 end
             else
-                ResultPanel:SetPos(0, targetY)
+                ResultPanel:SetPos(UV_UI.AnchorC(0), targetY)
                 hook.Remove("Think", "ResultPanelEntranceAnim")
             end
         end)
@@ -1309,7 +1320,7 @@ UV_UI.pursuit.carbon.events = {
                 if elapsed < animTime then
                     local frac = elapsed / animTime
                     local y = Lerp(frac, startY, endY)
-                    panel:SetPos(0, y)
+                    panel:SetPos(UV_UI.AnchorC(0), y)
                 else
                     panel:Remove()
                     hook.Remove("Think", "ResultPanelExitAnim")
@@ -1366,13 +1377,14 @@ UV_UI.pursuit.carbon.events = {
 		local randomTipText = tipstring[math.random(1, #tipstring)]
 		
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local timeremaining = math.ceil(timetotal - (CurTime() - timestart))
             local lang = UVString
             
             -- Main black BG
             surface.SetMaterial(UVMaterials['BG_BIG_CARBON'])
             surface.SetDrawColor( 0, 0, 0, 225 )
-            surface.DrawTexturedRect( 0, 0, w, h)
+            surface.DrawTexturedRect(bx, 0, bw, h)
             
             -- Upper Results Tab
             surface.SetDrawColor( 0, 0, 0, 200 )
@@ -1505,6 +1517,7 @@ UV_UI.pursuit.carbon.events = {
                 AnimateAndRemovePanel(ResultPanel)
             end
         end
+        UV_UI.AllowBleed(ResultPanel)
         
         function OK:DoClick() 
             hook.Remove("CreateMove", "JumpKeyCloseDebrief")

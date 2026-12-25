@@ -203,7 +203,8 @@ function ENT:Think()
 		self.Skyhammer:Update()
 	end
 
-	if not self.NextGroundFX then self.NextGroundFX = 0 end
+	if CurTime() <= (self.NextGroundFX or 0) then return end
+	self.NextGroundFX = CurTime() + 0.1
 
 	local pos = self:GetPos()
 	local floor = util.TraceLine({
@@ -216,7 +217,7 @@ function ENT:Think()
 	if floor.Hit then
 		local height = pos.z - floor.HitPos.z
 
-		if height < 600 and CurTime() > self.NextGroundFX then
+		if height < 600 then
 			local strength = math.Clamp(1 - (height / 600), 0, 1)
 
 			local effectdata = EffectData()

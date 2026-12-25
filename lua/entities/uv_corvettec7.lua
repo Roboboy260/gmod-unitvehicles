@@ -5,7 +5,7 @@ ENT.Base = "base_glide_car"
 ENT.Author = "Unit Vehicles Police Department"
 
 -- ENT.PrintName = "Chevrolet Corvette Grand Sport (C7) Police Cruiser"
-ENT.PrintName = "#uv.veh.corvette"
+ENT.PrintName = "#uv.veh.corvettec7"
 
 ENT.VehicleName = "uv_corvettec7" -- Change this to the class name of your vehicle
 ENT.EntityModelName = "uv_corvettec7" -- Change this to the model name of your vehicle
@@ -13,6 +13,7 @@ ENT.GlideCategory = "unitvehiclesglide"
 ENT.ChassisModel = string.format( "models/unitvehiclescars/%s/%s.mdl", ENT.VehicleName, ENT.EntityModelName )
 ENT.CanSwitchSiren = true
 ENT.UVVehicleModel = "policecar"
+ENT.GlideManufacturer = "uv.unit.interceptor"
 
 ENT.StartSound = "uvcars/shared/startup_race.mp3"
 ENT.StartedSound = "uvcars/6.2lv8/started.mp3"
@@ -40,7 +41,7 @@ if CLIENT then
     ENT.HornSound = ")uvcars/federal sig tm/emv_horn.wav"
 
     ENT.CameraOffset = Vector( -230, 0, 65 )
-    
+
     ENT.ExhaustOffsets = {
         {
 			pos = Vector(-96.66,7.86,9.12),
@@ -59,15 +60,15 @@ if CLIENT then
 			ang = Angle(0,0,0),
 		},
     }
-    
+
     ENT.EngineSmokeStrips = {
         { offset = Vector(96.1,0,13.38), angle = Angle(), width = 45 }
     }
-    
+
     ENT.EngineFireOffsets = {
         { offset = Vector(52.1,0,29.64), angle = Angle() }
     }
-    
+
     ENT.Headlights = {
         {
             offset = Vector(86,30.39,23.2),ifBodygroupId = 8, ifSubModelId = 0,
@@ -78,7 +79,7 @@ if CLIENT then
             color = Color(160,205,255)
         },
     }
-    
+
     ENT.LightSprites = {
         { type = "headlight", offset = Vector(82.13,30.39,23.2), size = 30, color = Color(215,240,255),ifBodygroupId = 8, ifSubModelId = 0, dir = Vector( 1, 0, 0 ) },
         { type = "headlight", offset = Vector(82.13,-30.39,23.2), size = 30, color = Color(215,240,255),ifBodygroupId = 8, ifSubModelId = 0, dir = Vector( 1, 0, 0 ) },
@@ -91,16 +92,18 @@ if CLIENT then
         { type = "taillight", offset = Vector(-96.23,17.32,31.97), size = 30, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
         { type = "taillight", offset = Vector(-96.23,-17.32,31.97), size = 30, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
 
-        { type = "brake", offset = Vector(-93.69,27.14,32.45), size = 35, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
-        { type = "brake", offset = Vector(-93.69,-27.14,32.45), size = 35, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
-        { type = "brake", offset = Vector(-96.23,17.32,31.97), size = 30, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
-        { type = "brake", offset = Vector(-96.23,-17.32,31.97), size = 30, color = Color(255,0,0,50),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-93.69,27.14,32.45), size = 35, color = Color(255,0,0,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-93.69,-27.14,32.45), size = 35, color = Color(255,0,0,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-96.23,17.32,31.97), size = 30, color = Color(255,0,0,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+        { type = "brake", offset = Vector(-96.23,-17.32,31.97), size = 30, color = Color(255,0,0,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+
+        { type = "brake", offset = Vector(-98.33,0,37.95), size = 35, color = Color(255,0,0,255), dir = Vector( -1, 0, 0 ) },
 
         { type = "reverse", offset = Vector(-95.64,18,33.83), size = 30, color = Color(255,255,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
-        { type = "reverse", offset = Vector(-95.64,-18,33.83), size = 30, color = Color(255,255,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) }, 
-        
-        { type = "signal_left", offset = Vector(74.84,36.21,26.25), ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
-        { type = "signal_right", offset = Vector(74.84,-36.21,26.25), ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
+        { type = "reverse", offset = Vector(-95.64,-18,33.83), size = 30, color = Color(255,255,255),ifBodygroupId = 7, ifSubModelId = 0, dir = Vector( -1, 0, 0 ) },
+
+        { type = "signal_left", offset = Vector(74.84,36.21,26.25), ifBodygroupId = 8, ifSubModelId = 0, dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
+        { type = "signal_right", offset = Vector(74.84,-36.21,26.25), ifBodygroupId = 8, ifSubModelId = 0, dir = Vector( 1, 0, 0 ), color = Color(255, 192, 0), size = 30 },
 
         { type = "signal_left", offset = Vector(-91.65,27.1,34.1), ifBodygroupId = 7, ifSubModelId = 0, color = Color(255, 192, 0), dir = Vector( -1, 0, 0 ), size = 30 },
         { type = "signal_right", offset = Vector(-91.65,-27.1,34.1), ifBodygroupId = 7, ifSubModelId = 0, color = Color(255, 192, 0), dir = Vector( -1, 0, 0 ), size = 30 },
@@ -123,7 +126,7 @@ if CLIENT then
         { offset = Vector(98.32,-13.73,12.45), ifBodygroupId = 1, ifSubModelId = 0, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector(102.98,-11.58,10.64), ifBodygroupId = 1, ifSubModelId = 1, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { offset = Vector(107.44,-9.03,8.79), ifBodygroupId = 1, ifSubModelId = 2, time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
-    
+
         { offset = Vector(-98.38,10.61,20.18), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
 
         { ifBodygroupId = 12, ifSubModelId = 0, offset = Vector(-22.01,19.92,53.04), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
@@ -159,14 +162,14 @@ if CLIENT then
         { ifBodygroupId = 12, ifSubModelId = 0, offset = Vector(-14.72,0,53.04), dir = Vector( 1, 0, 0 ), spriteMaterial = Material( "models/unitvehiclescars/shared/policesprite" ), time = 0.5, duration = 0.5, size = 180, color = Color(0,115,255) },
 
     }
-    
+
     function ENT:OnCreateEngineStream( stream )
-        stream:LoadPreset( "uvinterceptor" )
+        stream:LoadPreset( "6.2lv8" )
     end
-    
+
     local path = string.format("models/unitvehiclescars/uv_corvettec7/", ENT.VehicleName)
     local lightsPath = path .. ""
-    
+
     local Lights = {
         ['Off'] = {
             [24] = "",
@@ -198,17 +201,17 @@ if CLIENT then
             }
         }
     }
-    
+
     function ENT:OnUpdateMisc()
         local eo, hl, br = self:IsEngineOn(), self:GetHeadlightState(), self:IsBraking()
         BaseClass.OnUpdateMisc(self)
-        
+
         local submaterials = {}
-        
+
         for bodyId, subMaterial in pairs(Lights['On']) do
             submaterials[bodyId] = subMaterial
         end
-        
+
         if hl >= 1 and Lights['Beams'][hl] then
             for bodyId, subMaterial in pairs(Lights['Beams'][hl]) do
                 submaterials[bodyId] = subMaterial
@@ -218,7 +221,7 @@ if CLIENT then
                 submaterials[bodyId] = ""
             end
         end
-        
+
         for bodyId, subMaterial in pairs(Lights['Brake']) do
             submaterials[bodyId] = ((eo and br) and subMaterial) or submaterials[bodyId]
         end
@@ -226,7 +229,7 @@ if CLIENT then
         for bodyId, subMaterial in pairs(Lights['Off']) do
             submaterials[bodyId] = ((not eo) and subMaterial) or submaterials[bodyId]
         end
-        
+
         for bodyId, subMaterial in pairs(submaterials) do
             self:SetSubMaterial(bodyId, subMaterial)
         end
@@ -323,28 +326,28 @@ if SERVER then
     }
 
     ENT.ExplosionDamagedSkin = 1
-    
+
     function ENT:InitializePhysics()
         self:SetSolid( SOLID_VPHYSICS )
         self:SetMoveType( MOVETYPE_VPHYSICS )
         self:PhysicsInit( SOLID_VPHYSICS, Vector( 4, 0, -8 ) )
     end
-    
+
     ENT.SpawnPositionOffset = Vector( 0, 0, 20 )
     ENT.ChassisMass = 700
     ENT.IsHeavyVehicle = false
-    
+
     ENT.BurnoutForce = 40
     ENT.UnflipForce = 20
-    
+
     ENT.AirControlForce = Vector( 0.8, 0.6, 0.8 )
-    
+
     ENT.AirMaxAngularVelocity = Vector( 290, 280, 290 )
-    
+
     function ENT:GetGears()
         return {
-            
-            
+
+
             [-1] = 3.2,
             [0] = 0,
             [1] = 3.50,
@@ -354,57 +357,57 @@ if SERVER then
             [5] = 0.9,
             [6] = 0.8,
             [7] = 0.75,
-            
+
         }
-        
-        
+
+
     end
-    
+
 
     function ENT:CreateFeatures()
-        
+
         self.WheelPos = {
             [1] = Vector(61,35.3,16),
             [2] = Vector(61,-35.3,16),
             [3] = Vector(-61.1,34.6,17),
             [4] = Vector(-61.1,-34.6,17)
         }
-        
+
         local WheelToUse = string.format( "models/unitvehiclescars/%s/%s_wheel.mdl", self.VehicleName, self.EntityModelName )
-        
+
         self:CreateSeat( Vector(-26,17,1), Angle( 0.000000, -90.000000, 5.000000 ), Vector( 0.000000,  80.000000, 10.000000 ), true )
         self:CreateSeat( Vector(-12,-17,4), Angle( 0.000000, -90.000000, 20.000000 ), Vector( 0.000000, -80.000000, 20.000000 ), true )
-        
+
         self:SetSuspensionLength( 9 )
         self:SetSpringStrength( 800 )
         self:SetSpringDamper( 2000 )
-        
+
         self:SetDifferentialRatio( 1.10 )
         self:SetTransmissionEfficiency( 0.90 )
         self:SetPowerDistribution( -0.90 )
-        self:SetBrakePower( 3000 )
-        
-        self:SetMinRPM( 800 ) 
-        self:SetMaxRPM( 21000 ) 
+        self:SetBrakePower( 4500 )
+
+        self:SetMinRPM( 800 )
+        self:SetMaxRPM( 21000 )
         self:SetMinRPMTorque( 5300 )
         self:SetMaxRPMTorque( 5000 )
-        
+
         self:SetMaxSteerAngle( 45 )
         self:SetSteerConeChangeRate( 8 )
         self:SetSteerConeMaxSpeed( 1400 )
         self:SetSteerConeMaxAngle( 0.20 )
         self:SetCounterSteer ( 0.6 )
-        
+
         self:SetForwardTractionMax( 8000 )
         self:SetForwardTractionBias( 0 )
         self:SetSideTractionMultiplier( 35 )
         self:SetSideTractionMaxAng( 30 )
-        self:SetSideTractionMax( 6000 ) 
+        self:SetSideTractionMax( 6000 )
         self:SetSideTractionMin( 2500 )
-        
+
         self:SetTurboCharged( false )
-        self:SetFastTransmission( true ) 
-        
+        self:SetFastTransmission( true )
+
         self:CreateWheel( self.WheelPos[1], {
             model = WheelToUse,
             modelAngle = Angle( 0.000000, 90.000000, 0.000000 ),
@@ -431,9 +434,9 @@ if SERVER then
             modelScale = Vector( 1.15, 1, 1.05 ),
             radius = 15.8
         } )
-        
+
     end
-    
+
     function ENT:OnPostThink( dt, selfTbl ) --Changing submaterials/bodygroups for the entire vehicle
         BaseClass.OnPostThink( self, dt, selfTbl )
 
@@ -533,7 +536,7 @@ if SERVER then
         local rearhit = forwarddot < 0 and right > -0.5 and right < 0.5
         local lefthit = right < -0.5
         local righthit = right > 0.5
-        
+
         self.frontdamaged = self.frontdamaged or 0
         self.reardamaged = self.reardamaged or 0
         self.leftdamaged = self.leftdamaged or 0

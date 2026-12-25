@@ -40,10 +40,14 @@ if SERVER then
 	end
 	
 	function ENT:Think()
+		if UVIsEntityJammed(self) then
+			self:Remove()
+			return
+		end
 		
 		local objects = ents.FindInSphere(self:WorldSpaceCenter(), 100)
 		for k, object in pairs(objects) do
-			if object ~= self.racerdeployed and (object:GetClass() == "prop_vehicle_jeep" or object.IsSimfphyscar or object.IsGlideVehicle or object.LVS) then
+			if object ~= self.racerdeployed and (object:GetClass() == "prop_vehicle_jeep" or object.IsSimfphyscar or object.IsGlideVehicle or object.LVS or object:GetClass() == "uvair") then
 				if not (self.racerdeployed and not object.UnitVehicle and not RacerFriendlyFire:GetBool()) then
 					if object.esfon then
 						self:Remove()
@@ -57,10 +61,6 @@ if SERVER then
 			end
 		end
 
-		if UVJammerDeployed then
-			self:Remove()
-		end
-		
 	end
 	
 	function ENT:StartTouch( ent )
@@ -79,7 +79,7 @@ if SERVER then
 			self:UVStunmineHit()
 			return
 		end
-		if ent:IsVehicle() or ent.LVS then
+		if ent:IsVehicle() or ent.LVS or ent:GetClass() == "uvair" then
 			if self.racerdeployed and not ent.UnitVehicle then
 				if not RacerFriendlyFire:GetBool() then return end
 			end
@@ -123,6 +123,9 @@ if SERVER then
 					UVRamVehicle(object)
 					damage = (table.HasValue(UVCommanders, object) and UVPTStunMineCommanderDamage:GetFloat()) or damage
 					UVDamage( object, damage )
+					if object:GetClass() == "uvair" then
+						object:TakePursuitTechHit(self.upgraded)
+					end
 
 					UVDisableVehicleEngine(object, UVPTStunMineDisableDuration:GetFloat())
 

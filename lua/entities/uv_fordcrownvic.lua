@@ -11,6 +11,7 @@ ENT.GlideCategory = "unitvehiclesglide"
 ENT.ChassisModel = "models/unitvehiclescars/uv_fordcrownvic/uv_fordcrownvic.mdl"
 ENT.CanSwitchSiren = true
 ENT.UVVehicleModel = "policecar"
+ENT.GlideManufacturer = "uv.unit.patrol"
 
 ENT.StartSound = "uvcars/shared/startup_saloon.mp3"
 
@@ -76,13 +77,13 @@ if CLIENT then
 
         { type = "headlight", ifBodygroupId = 0, ifSubModelId = 0, offset = Vector(42.15,38.8,48.49),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),beamType = "high",size = 50 },
         { type = "headlight", ifBodygroupId = 0, ifSubModelId = 0, offset = Vector(42.15,-38.8,48.49),color = Color(255,255,255), dir = Vector( 1, 0, 0 ),beamType = "high",size = 50 },
-       
-        { type = "taillight", offset = Vector(-113,31.84,29.1),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 40 },
-        { type = "taillight", offset = Vector(-113,-31.84,29.1),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 40 },
 
-        { type = "brake", offset = Vector(-113,31.84,29.1),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 40 },
-        { type = "brake", offset = Vector(-113,-31.84,29.1),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 40 },
-        { type = "brake", offset = Vector(-74.25,0,43.1),color = Color(255,0,0,150),dir = Vector( -1, 0, 0 ),size = 35 },
+        { type = "taillight", offset = Vector(-113,31.84,29.1),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 40 },
+        { type = "taillight", offset = Vector(-113,-31.84,29.1),color = Color(255,0,0,50),dir = Vector( -1, 0, 0 ),size = 40 },
+
+        { type = "brake", offset = Vector(-113,31.84,29.1),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 40 },
+        { type = "brake", offset = Vector(-113,-31.84,29.1),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 40 },
+        { type = "brake", offset = Vector(-74.25,0,43.1),color = Color(255,0,0,255),dir = Vector( -1, 0, 0 ),size = 35 },
 
         { type = "reverse", ifBodygroupId = 4, ifSubModelId = 0, offset = Vector(-115.99,10.86,28.78), dir = Vector( -1, 0, 0 ),size = 30 },
         { type = "reverse", ifBodygroupId = 4, ifSubModelId = 0, offset = Vector(-115.99,-10.86,28.78), dir = Vector( -1, 0, 0 ),size = 30 },
@@ -117,7 +118,7 @@ if CLIENT then
         { offset = Vector( 110.06,-29.17,22.76 ), color = Color(255,255,255), time = 0.5, duration = 0.5, size = 50 },
 
 	-- RED
-    
+
         { ifBodygroupId = 9, ifSubModelId = 0, offset = Vector(-16.19,15.03,63.96), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { ifBodygroupId = 9, ifSubModelId = 0, offset = Vector(-16.19,-15.03,63.96), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
         { ifBodygroupId = 9, ifSubModelId = 0, offset = Vector(-8.53,15.03,63.96), time = 0, duration = 0.5, size = 50, color = Color(255,30,0) },
@@ -153,12 +154,12 @@ if CLIENT then
     }
 
     function ENT:OnCreateEngineStream( stream )
-        stream:LoadPreset( "uvpatrol" )
+        stream:LoadPreset( "4.6lv8" )
     end
 
     local path = string.format("models/unitvehiclescars/uv_fordcrownvic/", ENT.VehicleName)
     local lightsPath = path .. "lights/"
-    
+
     local Lights = {
         ['Off'] = {
             [9] = "",
@@ -187,19 +188,19 @@ if CLIENT then
             }
         }
     }
-    
-    
-    
+
+
+
     function ENT:OnUpdateMisc()
         local eo, hl, br = self:IsEngineOn(), self:GetHeadlightState(), self:IsBraking()
         BaseClass.OnUpdateMisc(self)
-        
+
         local submaterials = {}
-        
+
         for bodyId, subMaterial in pairs(Lights['On']) do
             submaterials[bodyId] = subMaterial
         end
-        
+
         if hl >= 1 and Lights['Beams'][hl] then
             for bodyId, subMaterial in pairs(Lights['Beams'][hl]) do
                 submaterials[bodyId] = subMaterial
@@ -209,7 +210,7 @@ if CLIENT then
                 submaterials[bodyId] = ""
             end
         end
-        
+
         for bodyId, subMaterial in pairs(Lights['Brake']) do
             submaterials[bodyId] = ((eo and br) and subMaterial) or submaterials[bodyId]
         end
@@ -217,7 +218,7 @@ if CLIENT then
         for bodyId, subMaterial in pairs(Lights['Off']) do
             submaterials[bodyId] = ((not eo) and subMaterial) or submaterials[bodyId]
         end
-        
+
         for bodyId, subMaterial in pairs(submaterials) do
             self:SetSubMaterial(bodyId, subMaterial)
         end
@@ -239,7 +240,7 @@ if CLIENT then
 end
 
 if SERVER then
-    
+
     ENT.ExplosionBodygroupGibs = {
         {
             bodygroup = 3,
@@ -335,8 +336,8 @@ if SERVER then
 
     function ENT:GetGears()
         return {
-		
-		
+
+
             [-1] = 3,
             [0] = 0,
             [1] = 3.2,
@@ -344,10 +345,10 @@ if SERVER then
             [3] = 1.5,
             [4] = 1.2,
 
-			
+
         }
-		
-		
+
+
     end
 
     function ENT:CreateFeatures()
@@ -366,8 +367,8 @@ if SERVER then
         self:SetPowerDistribution( -0.90 )
         self:SetBrakePower( 2500 )
 
-        self:SetMinRPM( 500 ) 
-        self:SetMaxRPM( 17250 ) 
+        self:SetMinRPM( 500 )
+        self:SetMaxRPM( 17250 )
         self:SetMinRPMTorque( 2200 )
         self:SetMaxRPMTorque( 2400 )
 
@@ -381,11 +382,11 @@ if SERVER then
         self:SetForwardTractionBias( 0 )
         self:SetSideTractionMultiplier( 20 )
         self:SetSideTractionMaxAng( 25 )
-        self:SetSideTractionMax( 3000 ) 
+        self:SetSideTractionMax( 3000 )
         self:SetSideTractionMin( 1250 )
 
 		self:SetTurboCharged( false )
-		self:SetFastTransmission( true ) 
+		self:SetFastTransmission( true )
 
         self:CreateWheel( Vector(72.5,36.7,13), {
             model = "models/unitvehiclescars/uv_fordcrownvic/uv_fordcrownvic_wheel.mdl",
@@ -512,7 +513,7 @@ if SERVER then
         local rearhit = forwarddot < 0 and right > -0.5 and right < 0.5
         local lefthit = right < -0.5
         local righthit = right > 0.5
-        
+
         self.frontdamaged = self.frontdamaged or 0
         self.reardamaged = self.reardamaged or 0
         self.leftdamaged = self.leftdamaged or 0

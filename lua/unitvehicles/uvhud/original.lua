@@ -274,7 +274,7 @@ UV_UI.pursuit.original.events = {
         -- Tip
         local TipsPanel = vgui.Create("DFrame")
         
-        TipsPanel:SetSize(math.Round(w), math.Round(h))
+        TipsPanel:SetSize(math.Round(UV_GetScreenW()), math.Round(h)) -- full-screen dim, also on ultrawide
         TipsPanel:SetBackgroundBlur(true)
         TipsPanel:ShowCloseButton(false)
         TipsPanel:Center()
@@ -391,7 +391,7 @@ UV_UI.pursuit.original.events = {
         -- Tip
         local TipsPanel = vgui.Create("DFrame")
         
-        TipsPanel:SetSize(math.Round(w), math.Round(h))
+        TipsPanel:SetSize(math.Round(UV_GetScreenW()), math.Round(h)) -- full-screen dim, also on ultrawide
         TipsPanel:SetBackgroundBlur(true)
         TipsPanel:ShowCloseButton(false)
         TipsPanel:Center()
@@ -509,7 +509,7 @@ UV_UI.pursuit.original.events = {
         -- Tip
         local TipsPanel = vgui.Create("DFrame")
         
-        TipsPanel:SetSize(math.Round(w), math.Round(h))
+        TipsPanel:SetSize(math.Round(UV_GetScreenW()), math.Round(h)) -- full-screen dim, also on ultrawide
         TipsPanel:SetBackgroundBlur(true)
         TipsPanel:ShowCloseButton(false)
         TipsPanel:Center()
@@ -631,7 +631,7 @@ UV_UI.pursuit.original.events = {
         -- Tip
         local TipsPanel = vgui.Create("DFrame")
         
-        TipsPanel:SetSize(math.Round(w), math.Round(h))
+        TipsPanel:SetSize(math.Round(UV_GetScreenW()), math.Round(h)) -- full-screen dim, also on ultrawide
         TipsPanel:SetBackgroundBlur(true)
         TipsPanel:ShowCloseButton(false)
         TipsPanel:Center()
@@ -842,7 +842,7 @@ local function original_racing_main( ... )
         "\n"..string.format(UVString("uv.race.hud.time.ug")).." "..(current_time or UVDisplayTimeRace( 0 )).." \n"
         ..string.format(UVString("uv.race.hud.best.ug")).." "..(UVDisplayTimeRace(my_array.BestLapTime or 0)).." ",
         "UVFont4",
-        w,
+        UV_UI.AnchorR(w),
         h / 7,
         Color(255, 255, 255),
         TEXT_ALIGN_RIGHT
@@ -990,33 +990,33 @@ local function original_pursuit_main( ... )
         local UVHeatBountyMin
         local UVHeatBountyMax
         local element1 = {
-            { x = w/1.35, y = h/20 },
-            { x = w/1.155, y = 0 },
-            { x = w, y = 0 },
-            { x = w, y = h/7 },
-            { x = w/1.35, y = h/7 },
+            { x = UV_UI.AnchorR(w/1.35), y = h/20 },
+            { x = UV_UI.AnchorR(w/1.155), y = 0 },
+            { x = UV_UI.AnchorR(w), y = 0 },
+            { x = UV_UI.AnchorR(w), y = h/7 },
+            { x = UV_UI.AnchorR(w/1.35), y = h/7 },
         }
         surface.SetDrawColor( 0, 0, 0, 200)
         draw.NoTexture()
         surface.DrawPoly( element1 )
 
-        -- DrawIcon(UVMaterials['CLOCK'], w/1.135, h*0.07, .05, Color(255,255,255))
+        -- DrawIcon(UVMaterials['CLOCK'], UV_UI.AnchorR(w/1.135), h*0.07, .05, Color(255,255,255))
         
-        draw.DrawText( "⏰", "UVFont2",w/1.32, h/20, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
+        draw.DrawText( "⏰", "UVFont2",UV_UI.AnchorR(w/1.32), h/20, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
         
-        draw.DrawText( UVTimer, "UVFont2",w/1.005, h/20, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
+        draw.DrawText( UVTimer, "UVFont2",UV_UI.AnchorR(w/1.005), h/20, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
         surface.SetFont( "UVFont2" )
         surface.SetTextColor(255,255,255)
-        surface.SetTextPos( w/1.35, h/10 ) 
+        surface.SetTextPos( UV_UI.AnchorR(w/1.35), h/10 ) 
         surface.DrawText( UVString("uv.hud.bounty") )
-        draw.DrawText( UVBounty, "UVFont2",w/1.005, h/10, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
+        draw.DrawText( UVBounty, "UVFont2",UV_UI.AnchorR(w/1.005), h/10, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
 
         -- Fines due
         if UVFinesDue and not UVHUDCopMode then
             draw.DrawText(
                 UVString("uv.results.chase.fines") .. ": $" .. UVFinesDue .. " ",
                 "UVFont4",
-                w,
+                UV_UI.AnchorR(w),
                 h / 7,
                 Color(255, 255, 255),
                 TEXT_ALIGN_RIGHT
@@ -1049,14 +1049,14 @@ local function original_pursuit_main( ... )
         UVHeatBountyMin = ( UVHeatMinConVar and UVHeatMinConVar:GetInt() ) or math.huge
         UVHeatBountyMax = ( UVHeatMaxConVar and UVHeatMaxConVar:GetInt() ) or math.huge
         
-        draw.DrawText( "♨ " .. UVHeatLevel, "UVFont2", w/1.105, h/120, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
+        draw.DrawText( "♨ " .. UVHeatLevel, "UVFont2", UV_UI.AnchorR(w/1.105), h/120, Color( 255, 255, 255), TEXT_ALIGN_RIGHT )
         
         -- local hl10 = 0
         -- if UVHeatLevel > 9 then hl10 = w * 0.01 end
-        -- DrawIcon(UVMaterials['HEAT'], w/1.135 - hl10, h*0.027, .05, Color(255,255,255))
+        -- DrawIcon(UVMaterials['HEAT'], UV_UI.AnchorR(w/1.135 - hl10), h*0.027, .05, Color(255,255,255))
         
         surface.SetDrawColor(Color(109,109,109,200))
-        surface.DrawRect(w/1.099,h/120,w/20+60,39)
+        surface.DrawRect(UV_UI.AnchorR(w/1.099),h/120,w/20+60,39)
         surface.SetDrawColor(Color(255,255,255))
         local HeatProgress = 0
         if MaxHeatLevel:GetInt() ~= UVHeatLevel then
@@ -1089,7 +1089,7 @@ local function original_pursuit_main( ... )
 			UVResourcePointsColor = Color( 255, 255, 0)
 		end
         
-        surface.DrawRect(w/1.099,h/120,B,39)
+        surface.DrawRect(UV_UI.AnchorR(w/1.099),h/120,B,39)
         local ResourceText = "⛉\n"..UVResourcePoints
         if UVOneCommanderActive then
             if not UVHUDCommanderLastHealth or not UVHUDCommanderLastMaxHealth then
@@ -1129,20 +1129,20 @@ local function original_pursuit_main( ... )
             
             ResourceText = "⛊\n∞"
             local element3 = {
-                { x = w/3, y = 0 },
-                { x = w/3+12+w/3, y = 0 },
-                { x = w/3+12+w/3-25, y = h/20 },
-                { x = w/3+25, y = h/20 },
+                { x = UV_UI.AnchorC(w/3), y = 0 },
+                { x = UV_UI.AnchorC(w/3+12+w/3), y = 0 },
+                { x = UV_UI.AnchorC(w/3+12+w/3-25), y = h/20 },
+                { x = UV_UI.AnchorC(w/3+25), y = h/20 },
             }
             surface.SetDrawColor( 0, 0, 0, 200)
             draw.NoTexture()
             surface.DrawPoly( element3 )
             if healthratio > 0 then
                 surface.SetDrawColor(Color(109,109,109,200))
-                surface.DrawRect(w/3+25,h/20,w/3-38,8)
+                surface.DrawRect(UV_UI.AnchorC(w/3+25),h/20,w/3-38,8)
                 surface.SetDrawColor(healthcolor)
                 local T = math.Clamp((healthratio)*(w/3-38),0,w/3-38)
-                surface.DrawRect(w/3+25,h/20,T,8)
+                surface.DrawRect(UV_UI.AnchorC(w/3+25),h/20,T,8)
             end
             
             local cname = lang("uv.unit.commander")
@@ -1153,14 +1153,14 @@ local function original_pursuit_main( ... )
                 end
             end
             
-            draw.DrawText( "⛊ " .. cname .. " ⛊", "UVFont2",w/2,0, Color(0, 161, 255), TEXT_ALIGN_CENTER )
+            draw.DrawText( "⛊ " .. cname .. " ⛊", "UVFont2",UV_UI.AnchorC(w/2),0, Color(0, 161, 255), TEXT_ALIGN_CENTER )
         end
 
         local element2 = {
-            { x = w/3, y = bottomy + (h * 0.01)+28+12 },
-            { x = w/3+12+w/3, y = bottomy + (h * 0.01)+28+12 },
-            { x = w/3+12+w/3-25, y = bottomy + (h * 0.1) },
-            { x = w/3+25, y = bottomy + (h * 0.1) },
+            { x = UV_UI.AnchorC(w/3), y = bottomy + (h * 0.01)+28+12 },
+            { x = UV_UI.AnchorC(w/3+12+w/3), y = bottomy + (h * 0.01)+28+12 },
+            { x = UV_UI.AnchorC(w/3+12+w/3-25), y = bottomy + (h * 0.1) },
+            { x = UV_UI.AnchorC(w/3+25), y = bottomy + (h * 0.1) },
         }
         draw.NoTexture()
         surface.SetDrawColor( 0, 0, 0, 200)
@@ -1189,9 +1189,9 @@ local function original_pursuit_main( ... )
                             uloc = "uv.chase.suspects"
                         end
                         
-                        draw.DrawText( string.format( lang(uloc), utype ), "UVFont-Smaller",w/2,bottomy + (h * 0.05), UVResourcePointsColor, TEXT_ALIGN_CENTER )
+                        draw.DrawText( string.format( lang(uloc), utype ), "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), UVResourcePointsColor, TEXT_ALIGN_CENTER )
                     else
-                        draw.DrawText( string.format( lang("uv.chase.backupin"), UVBackupTimer ), "UVFont-Smaller",w/2,bottomy + (h * 0.05), UVResourcePointsColor, TEXT_ALIGN_CENTER )
+                        draw.DrawText( string.format( lang("uv.chase.backupin"), UVBackupTimer ), "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), UVResourcePointsColor, TEXT_ALIGN_CENTER )
                     end
                 else
                     local busttext = ""
@@ -1208,7 +1208,7 @@ local function original_pursuit_main( ... )
                         busttext = "!!! " .. lang("uv.chase.busting") .. " !!!"
                         bustcol = Color( 255, blink3, blink3)
                     end
-                    draw.DrawText( busttext, "UVFont-Smaller",w/2,bottomy + (h * 0.05), bustcol, TEXT_ALIGN_CENTER )
+                    draw.DrawText( busttext, "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), bustcol, TEXT_ALIGN_CENTER )
                     iconhigh = h*0.035
                 end
                 --UVSoundHeat(UVHeatLevel)
@@ -1218,18 +1218,18 @@ local function original_pursuit_main( ... )
                     UVEvadingProgress = EvadingProgress
                 end
                 
-                draw.DrawText( lang("uv.chase.evading"), "UVFont-Smaller",w/2,bottomy + (h * 0.05), Color( 0, 255, 0), TEXT_ALIGN_CENTER )
+                draw.DrawText( lang("uv.chase.evading"), "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), Color( 0, 255, 0), TEXT_ALIGN_CENTER )
                 
                 surface.SetDrawColor( 0, 0, 0, 200)
-                surface.DrawRect( w/3,bottomy + (h * 0.01),w/3+12, 40 )
+                surface.DrawRect( UV_UI.AnchorC(w/3),bottomy + (h * 0.01),w/3+12, 40 )
                 surface.SetDrawColor(Color( 0, 255, 0))
-                surface.DrawRect(w/3,bottomy + (h * 0.01),12,40)
-                surface.DrawRect(w*2/3,bottomy + (h * 0.01),12,40)
-                surface.DrawRect(w/3+12,bottomy + (h * 0.01),w/3-12,12)
-                surface.DrawRect(w/3+12,bottomy + (h * 0.01)+28,w/3-12,12)
+                surface.DrawRect(UV_UI.AnchorC(w/3),bottomy + (h * 0.01),12,40)
+                surface.DrawRect(UV_UI.AnchorC(w*2/3),bottomy + (h * 0.01),12,40)
+                surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01),w/3-12,12)
+                surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01)+28,w/3-12,12)
                 surface.SetDrawColor(Color( 0, 255, 0))
                 local T = math.Clamp((UVEvadingProgress)*(w/3-20),0,w/3-20)
-                surface.DrawRect(w/3+16,bottomy + (h * 0.01)+16,T,8)
+                surface.DrawRect(UV_UI.AnchorC(w/3+16),bottomy + (h * 0.01)+16,T,8)
                 --UVSoundHeat(UVHeatLevel)
                 iconhigh = h*0.035
             else
@@ -1242,22 +1242,22 @@ local function original_pursuit_main( ... )
                 end
                 
                 local text = (UVHUDCopMode and "/// "..lang("uv.chase.cooldown").." ///") or lang("uv.chase.cooldown")
-                draw.DrawText( text, "UVFont-Smaller",w/2,bottomy + (h * 0.05), color, TEXT_ALIGN_CENTER )
+                draw.DrawText( text, "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), color, TEXT_ALIGN_CENTER )
                 iconhigh = not UVHUDCopMode and h*0.035 or iconhigh
             end
         else
             EvadingProgress = 0
-            draw.DrawText( UVNotification, "UVFont-Smaller",w/2,bottomy + (h * 0.05), UVNotificationColor, TEXT_ALIGN_CENTER )
+            draw.DrawText( UVNotification, "UVFont-Smaller",UV_UI.AnchorC(w/2),bottomy + (h * 0.05), UVNotificationColor, TEXT_ALIGN_CENTER )
         end
 
-        -- DrawIcon(UVMaterials['UNITS_DISABLED'], w * 0.68, h * 0.975, 0.06, UVWrecksColor)
-        draw.DrawText( "☠ " .. UVWrecks, "UVFont3", w * 0.67, bottomy + (h * 0.05), UVWrecksColor, TEXT_ALIGN_LEFT )
+        -- DrawIcon(UVMaterials['UNITS_DISABLED'], UV_UI.AnchorC(w * 0.68), h * 0.975, 0.06, UVWrecksColor)
+        draw.DrawText( "☠ " .. UVWrecks, "UVFont3", UV_UI.AnchorC(w * 0.67), bottomy + (h * 0.05), UVWrecksColor, TEXT_ALIGN_LEFT )
         
-        -- DrawIcon(UVMaterials['UNITS_DAMAGED'], w * 0.3275, h * 0.975, 0.06, UVTagsColor)
-        draw.DrawText( UVTags .. " ☄", "UVFont3", w * 0.335, bottomy + (h * 0.05), UVTagsColor, TEXT_ALIGN_RIGHT )
+        -- DrawIcon(UVMaterials['UNITS_DAMAGED'], UV_UI.AnchorC(w * 0.3275), h * 0.975, 0.06, UVTagsColor)
+        draw.DrawText( UVTags .. " ☄", "UVFont3", UV_UI.AnchorC(w * 0.335), bottomy + (h * 0.05), UVTagsColor, TEXT_ALIGN_RIGHT )
         
-        -- DrawIcon(UVMaterials['UNITS'], w / 2, h * 0.885 - iconhigh, .06, UVUnitsColor)
-        draw.DrawText( ResourceText, "UVFont3", w/2, bottomy - (h * 0.05) - iconhigh, UVResourcePointsColor, TEXT_ALIGN_CENTER )
+        -- DrawIcon(UVMaterials['UNITS'], UV_UI.AnchorC(w / 2), h * 0.885 - iconhigh, .06, UVUnitsColor)
+        draw.DrawText( ResourceText, "UVFont3", UV_UI.AnchorC(w/2), bottomy - (h * 0.05) - iconhigh, UVResourcePointsColor, TEXT_ALIGN_CENTER )
     end
     
     if vehicle == NULL then 
@@ -1270,16 +1270,16 @@ local function original_pursuit_main( ... )
             BustingProgress = CurTime()
         end
         surface.SetDrawColor( 0, 0, 0, 200)
-        surface.DrawRect( w/3,bottomy + (h * 0.01),w/3+12, 40 )
+        surface.DrawRect( UV_UI.AnchorC(w/3),bottomy + (h * 0.01),w/3+12, 40 )
         surface.SetDrawColor(Color(255,0,0))
-        surface.DrawRect(w/3,bottomy + (h * 0.01),12,40)
-        surface.DrawRect(w*2/3,bottomy + (h * 0.01),12,40)
-        surface.DrawRect(w/3+12,bottomy + (h * 0.01),w/3-12,12)
-        surface.DrawRect(w/3+12,bottomy + (h * 0.01)+28,w/3-12,12)
+        surface.DrawRect(UV_UI.AnchorC(w/3),bottomy + (h * 0.01),12,40)
+        surface.DrawRect(UV_UI.AnchorC(w*2/3),bottomy + (h * 0.01),12,40)
+        surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01),w/3-12,12)
+        surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01)+28,w/3-12,12)
         surface.SetDrawColor(Color(255,0,0))
         
         local T = math.Clamp((UVBustingProgress/UVBustTimer)*(w/3-20),0,w/3-20)
-        surface.DrawRect(w/3+16,bottomy + (h * 0.01)+16,T,8)   
+        surface.DrawRect(UV_UI.AnchorC(w/3+16),bottomy + (h * 0.01)+16,T,8)   
     else
         BustingProgress = 0
     end
@@ -1293,15 +1293,15 @@ local function original_pursuit_main( ... )
         
         if not UVHUDCopMode then
             surface.SetDrawColor( 0, 0, 0, 200)
-            surface.DrawRect( w/3,bottomy + (h * 0.01),w/3+12, 40 )
+            surface.DrawRect( UV_UI.AnchorC(w/3),bottomy + (h * 0.01),w/3+12, 40 )
             surface.SetDrawColor(Color(0,0,255))
-            surface.DrawRect(w/3,bottomy + (h * 0.01),12,40)
-            surface.DrawRect(w*2/3,bottomy + (h * 0.01),12,40)
-            surface.DrawRect(w/3+12,bottomy + (h * 0.01),w/3-12,12)
-            surface.DrawRect(w/3+12,bottomy + (h * 0.01)+28,w/3-12,12)
+            surface.DrawRect(UV_UI.AnchorC(w/3),bottomy + (h * 0.01),12,40)
+            surface.DrawRect(UV_UI.AnchorC(w*2/3),bottomy + (h * 0.01),12,40)
+            surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01),w/3-12,12)
+            surface.DrawRect(UV_UI.AnchorC(w/3+12),bottomy + (h * 0.01)+28,w/3-12,12)
             surface.SetDrawColor(Color(0,0,255))
             local T = math.Clamp((UVCooldownTimer)*(w/3-20),0,w/3-20)
-            surface.DrawRect(w/3+16,bottomy + (h * 0.01)+16,T,8)
+            surface.DrawRect(UV_UI.AnchorC(w/3+16),bottomy + (h * 0.01)+16,T,8)
         end
         
         EvadingProgress = 0

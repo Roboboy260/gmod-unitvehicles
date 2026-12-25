@@ -8,6 +8,111 @@ UV = UV or {}
 -- },
 
 UV.PNotes = {
+["1.10.0"] = {
+Date = { year = 2026, month = 12, day = 25 },
+Type = "Major",
+Text = [[
+## Ho, ho, ho!
+**Say hello to v1.10.0!**
+
+It has certainly been a long while since our last update, but we made sure not to return empty-handed...
+
+As part of our Christmas spirit embrace, we are handing you a present in the form of a Unit Vehicles v1.10.0 update!
+
+# New Additions
+**<color=255,255,100>Road Networks</color>**
+      |-- Introducing road networks; a new mainstream navigation system along which the AI will pathfind
+      |-- This serves as a replacement for Decent Vehicle's navigation systems, as it was too limited for our use-case
+      |-- Units and Racers now primarily navigate using this new system
+            |-- Decent Vehicle waypoints are still used for patrolling, traffic, or as a fall-back option
+            |-- Road networks are also used for spawn location decision-making when spawning Units and Racers
+      |-- Introducing a new tool: <color=255,255,100>Creator: Roads</color>
+            |-- Create your own roads by placing down centerline nodes & connecting them
+            |-- Nodes and their links contain parameters that you can modify; for now it is only road width
+            |-- Roads are stored in the <color=121,255,100>data/unitvehicles/roads</color> folder, allowing you to easily import/export them
+      |-- This new system is in its early stages, so any feedback is welcome!
+
+**<color=255,255,100>Dynamic Targeting</color> for Units**
+      |-- If enabled, Units will attempt to evenly distribute their numbers across all pursued suspects
+      |-- This also affects the Unit spawning behavior, as they will now follow this same logic when deciding where to spawn
+
+**<color=255,255,100>Path-Turn Braking</color> for AI Racers and Units**
+      |-- If enabled, the AI will attempt to detect turns and brake to reduce overshooting corners.
+      |-- Exists to accompany the new road networks
+      |-- In case AI feels too slow when cornering, it can be disabled/adjusted in <color=255,255,100>AI Settings</color> under Unit Vehicles settings
+
+**AI Racer Manager**
+      |-- Added the ability to define min/max Heat Level ranges that Racers randomly spawn with
+      |-- Added Preset support for the menu, allowing you to easily save/load Racers' heat level ranges and vehicles as a preset
+
+**Event (Race) Manager**
+      |-- Race Manager has been renamed to Event Manager
+      |-- Added Addon support for custom event types, allowing you to define your own menus inside the Event Manager
+            |-- Read the Addons section of Changes & Fixes for further information about Addon support changes
+
+**The UVPD has received new equipment:**
+      |-- New Vehicles:
+            |-- <color=255,255,100>Slicktop</color> and <color=255,255,100>Unmarked</color> versions of the:
+                  |-- Dodge Charger SRT8 Police Cruiser (LD) '13
+                  |-- Ford Police Interceptor Utility '20
+                  |-- Dodge Challenger SRT Hellcat '15
+                  |-- Chevrolet Corvette Z06 (C8) '23
+      |-- Added categories for vehicles in Spawn menu, each category representing the Unit class the car is driven by
+      |-- Applied further balancing of vehicles and the Default preset
+
+
+# Changes & Fixes
+**Pursuit Tech**
+      |-- Added visual display for when your Pursuit Tech is active
+      |-- Made lock-on time for EMP customizable
+      |-- Rewrote the Jammer script, you can now customize the radius
+      |-- Stun Mines and Shockwaves can now damage helicopters
+
+**Addons**
+      |-- Added two new arguments to the UVAddon function:
+            |-- 2nd argument: type (type of UV addon you're adding, for now only 'regular' and 'event' are implemented)<color=187,187,187>
+                  |-- type 'regular' adds the defined rows inside the Addons tab under Unit Vehicles settings
+                  |-- type 'event' adds the defined rows inside the now-called Event Manager</color>
+            |-- 3rd argument: name (self-explanatory, name you wish to give to your UV addon)
+      |-- For developers
+            |-- If you utilize the UVAddon function, it is advised to update your addons to comply with these new changes
+
+**AI**
+      |-- Tweaked Unit spawning/despawning logic
+      |-- Tweaked Unit pursuit logic
+      |-- Improved Unit AI awareness of other vehicles and their actions/velocity
+      |-- Units now report Spike Strip misses
+      |-- Units now despawn after pursuits conclude
+      |-- Fixed pursuit logic interfering with pathfinding logic
+      |-- Fixed Rhino Units not using their assigned Pursuit Tech
+      |-- Fixed Units not using Repair Kits
+      |-- Fixed edge-cases where Units would get stuck due to conflicting logic
+      |-- Fixed Units spawning past the set limits in cases where a map has no roadblock files
+      |-- <color=150,150,150>(only with Circular Functions)</color> Fixed Racer AI not using Glide Nitrous
+      |-- Fixed Traffic AI not stopping for obstacles
+      |-- Fixed Units patrolling DV edge-case causing them to get stuck
+      |-- Traffic vehicles and patrolling Units now stop infront of Spike Strips and Stun Mines
+      |-- Removed navigation via navmeshes entirely as it is obsolete (always has been)
+      |-- Removed now obsolete AI settings, mainly related to Decent Vehicle waypoints
+      |-- Overall optimizations of AI routines
+      |-- <color=150,150,150>(only with Circular Functions)</color> Units now use Nitrous more sparingly instead of depleting it unnecessarily
+
+**Audio**
+      |-- Fixed Sequential random type not working as intended
+      
+**General**
+      |-- Made content loading system case-insensitive
+      |-- Removed unnecessary AddCSLuaFile calls that led to errors
+      |-- Optimizations across the board
+
+**Gameplay**
+      |-- Disabled ability to get Busted or damaged w/ Pursuit Tech during Action Camera auto-drive
+
+We certainly hope that this little holiday gift of ours satisfies the Need for Speed within you,
+The UV team wishes all of you a <color=230,0,0>M</color><color=0,200,0>e</color><color=230,0,0>r</color><color=0,200,0>r</color><color=230,0,0>y</color> <color=0,200,0>C</color><color=230,0,0>h</color><color=0,200,0>r</color><color=230,0,0>i</color><color=0,200,0>s</color><color=230,0,0>t</color><color=0,200,0>m</color><color=230,0,0>a</color><color=0,200,0>s</color> and a <color=255,255,100>Happy New Year</color>! <color=177,203,255>❄</color>
+]]
+}, -- this took longer than it should've
+
 ["1.9.1"] = {
 Date = { year = 2026, month = 11, day = 10 },
 Text = [[
@@ -36,7 +141,7 @@ After a long time, update 1.9.0 is finally here!
             |-- swat1 & swat2
             |-- fed1 & fed2
             |-- commander1
-      |-- Updated damage system for all UVPD vehicles - now with more detachable gibs
+      |-- Updated damage system for all UVPD vehicles - now with more detachable gibs 
 
 - Added <color=255,255,100>Need for Speed: High Stakes</color> Helicopter model and UI SFX
 - Added a <color=255,255,100>Visual Detection</color> system

@@ -14,6 +14,7 @@ local PursuitTechDefs = {
         description = "#uv.ptech.emp.desc",
         racer = true, unit = true,
         convars = {
+            lockontime = { default = 5, min = 1, max = 10, decimals = 1 },
             disableduration = { default = 2, min = 0, max = 10, decimals = 1 },
             damage   = { default = 0.1, min = 0, max = 1, decimals = 1 },
             damagecommander = { default = 0.1, min = 0, max = 1, decimals = 1, nounit = true },
@@ -171,6 +172,7 @@ local PursuitTechDefs = {
         racer = true, unit = false,
         convars = {
             duration = { default = 10, min = 1, max = 30, decimals = 0 },
+            distance = { default = 2500, min = 0, max = 10000, decimals = 0 },
             cooldown = { default = 30, min = 0, max = 120, decimals = 0 },
             maxammo     = { default = 5,  min = 0, max = 120, decimals = 0 }
         }

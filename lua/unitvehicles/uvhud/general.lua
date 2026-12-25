@@ -28,6 +28,23 @@ local function uv_general()
     if not UVHUDPursuitTech then return end
     local engineOff = IsVehicleEngineOff(techVehicle)
 
+    UVPTKeyPressed = UVPTKeyPressed or {}
+
+    local activeDurations = {
+        ["EMP"] = techVehicle.UnitVehicle and UVUnitPTEMPLockOnDuration:GetFloat() or UVPTEMPLockOnDuration:GetFloat(),
+        ["Killswitch"] = UVUnitPTKillSwitchLockOnTime:GetInt(),
+        ["ESF"] = techVehicle.UnitVehicle and UVUnitPTESFDuration:GetFloat() or UVPTESFDuration:GetFloat(),
+        ["Jammer"] = UVPTJammerDuration:GetFloat(),
+        ["Juggernaut"] = UVPTJuggernautDuration:GetFloat(),
+        ["Ghost"] = UVPTGhostDuration:GetFloat(),
+        ["Grappler"] = UVUnitPTGrapplerDuration:GetFloat(),
+    }
+    local upgradedDurationTechs = {
+        Jammer = true,
+        Juggernaut = true,
+        Ghost = true,
+    }
+
     local PT_Replacement_Strings = {
         ['EMP'] = 'uv.ptech.emp.short',
         ['ESF'] = 'uv.ptech.esf.short',
@@ -66,9 +83,9 @@ local function uv_general()
             local keyCode = GetConVar("unitvehicle_pursuittech_keybindslot_" .. i):GetInt()
             local tech = UVHUDPursuitTech[i]
 
-            local xOffset = UV_UI.XScaled( w * (hudpos.x - hudoffset.x) )
+            local xOffset = UV_UI.XFree( w * (hudpos.x - hudoffset.x) )
             local y = UV_UI.Y( h * (hudpos.y - hudoffset.y) )
-            local xOffsetI = UV_UI.XScaled( w * (hudpos.x - hudoffset.x) + ((i - 1) * (h * 0.105)) )
+            local xOffsetI = xOffset + UV_UI.W( (i - 1) * (h * 0.105) )
             local bw, bh = w * 0.06, h * 0.06
             local x = xOffsetI
             local textX = xOffset + (bw * 0.5) + ((i - 1) * (h * 0.105))
@@ -77,27 +94,53 @@ local function uv_general()
             local fillOverlayColor = nil
             local fillFrac = 0
             local showFillOverlay = false
+            local inDuration = false
             local textColor = engineOff and Color(150, 150, 150) or Color(255, 255, 255, 125)
             local ammoText, techText = " - ", " - "
 
             if tech then
-                if not engineOff and input.IsKeyDown(keyCode) and not gui.IsGameUIVisible() and vgui.GetKeyboardFocus() == nil then
-                    net.Start("UVPTUse")
-                    net.WriteInt(i, 16)
-                    net.SendToServer()
+                local keyDown = keyCode ~= 0
+                    and input.IsKeyDown(keyCode)
+                    and not gui.IsGameUIVisible()
+                    and vgui.GetKeyboardFocus() == nil
+
+                if not engineOff and keyDown then
+                    if not UVPTKeyPressed[i] then
+                        net.Start("UVPTUse")
+                        net.WriteInt(i, 16)
+                        net.SendToServer()
+                    end
+                    UVPTKeyPressed[i] = true
+                else
+                    UVPTKeyPressed[i] = nil
                 end
 
                 local timeSinceUsed = CurTime() - tech.LastUsed
-                local duration = tech.Duration or 0
-                local inDuration = duration > 0 and timeSinceUsed <= duration
-                local inCooldown = tech.Ammo > 0 and timeSinceUsed <= (duration > 0 and duration + tech.Cooldown or tech.Cooldown)
+                local duration = activeDurations[tech.Tech]
+                if duration == nil then
+                    duration = tech.Duration or 0
+                end
+                if tech.Upgraded and upgradedDurationTechs[tech.Tech] then
+                    duration = duration * 2
+                end
+                local forcedCooldowns = UVPTForcedCooldowns and UVPTForcedCooldowns[techVehicle]
+                local forcedLastUsed = forcedCooldowns and forcedCooldowns[i]
+                local isForcedCooldown = forcedLastUsed ~= nil and forcedLastUsed == tech.LastUsed
+                if forcedLastUsed ~= nil and not isForcedCooldown then
+                    forcedCooldowns[i] = nil
+                end
+
+                local cooldownStarted = tech.CooldownStarted or tech.LastUsed
+                local timeSinceCooldown = CurTime() - cooldownStarted
+                inDuration = not isForcedCooldown and duration > 0 and timeSinceUsed <= duration
+                local inCooldown = not inDuration and tech.Cooldown > 0 and timeSinceCooldown < tech.Cooldown
 
                 if not engineOff then
                     if inDuration then
-                        fillFrac = math.Clamp(timeSinceUsed / duration, 0, 1)
+                        fillFrac = 1 - math.Clamp(timeSinceUsed / duration, 0, 1)
                         showFillOverlay = true
                     elseif inCooldown then
-                        fillFrac = math.Clamp((timeSinceUsed - duration) / tech.Cooldown, 0, 1)
+                        fillFrac = math.Clamp(timeSinceCooldown / tech.Cooldown, 0, 1)
                         showFillOverlay = true
                     end
                 end
@@ -106,8 +149,19 @@ local function uv_general()
                     bgColor = Color(90, 90, 90, 175)
                     textColor = Color(150, 150, 150)
                 elseif showFillOverlay then
-                    local blink = 255 * math.abs(math.sin(RealTime() * 3))
-                    fillOverlayColor = Color(blink, blink, 0, 175)
+                    if inDuration then
+                        local pulse = (math.sin(RealTime() * 6) + 1) * 0.5
+                        local green = tech.Upgraded and 255 or 100
+                        fillOverlayColor = Color(
+                            Lerp(pulse, 255, 100),
+                            255,
+                            Lerp(pulse, 255, green),
+                            200
+                        )
+                    else
+                        local blink = 255 * math.abs(math.sin(RealTime() * 3))
+                        fillOverlayColor = Color(blink, blink, 0, 175)
+                    end
                 else
                     local availableColor = tech.Upgraded and Color(100, 255, 255, 175) or Color(100, 255, 100, 175)
                     bgColor = tech.Ammo > 0 and availableColor or Color(200, 0, 0, 175)
@@ -161,7 +215,7 @@ local function uv_general()
             end
         end
 	else
-		local xOffset = w * (hudpos.x - hudoffset.x)
+		local xOffset = UV_UI.XFree( w * (hudpos.x - hudoffset.x) )
 		local bw, bh = w * 0.06, h * 0.06
 		local textX = xOffset + (bw * 0.95)
 		local y = h * (hudpos.y - hudoffset.y) + (bh * 0.25)
@@ -298,12 +352,12 @@ UV_UI.general.events = {
 			if closing then
 				local closeAnimTime = now - closeStartTime
 				barProgress = 1 - math.Clamp(closeAnimTime / expandDuration, 0, 1)
-				currentWidth = Lerp(barProgress, 0, w)
+				currentWidth = Lerp(barProgress, 0, UV_GetScreenW())
 			else
 				if animTime >= expandStart then
 					barProgress = math.Clamp((animTime - expandStart) / expandDuration, 0, 1)
 				end
-				currentWidth = Lerp(barProgress, 0, w)
+				currentWidth = Lerp(barProgress, 0, UV_GetScreenW())
 			end
 
 			local barHeight = h * 0.175
@@ -566,37 +620,37 @@ end
 
 UV_UI.pursuit.general.scanner = ScannerCode
 
-local function DetectionCode()
-	local function DrawDirectionalWedge(cx, cy, radius, thickness, centerAngle, arcWidth, color)
-	    surface.SetDrawColor(color)
-	    draw.NoTexture()
+local wedgePoly = { { x = 0, y = 0 }, { x = 0, y = 0 }, { x = 0, y = 0 }, { x = 0, y = 0 } }
+local tipPoly = { { x = 0, y = 0 }, { x = 0, y = 0 }, { x = 0, y = 0 } }
 
-	    local segs = 16
-	    local startAng = centerAngle - (arcWidth / 2)
-	    local step = arcWidth / segs
+local function SetPolyPoint(point, x, y)
+	point.x, point.y = x, y
+end
 
-	    for i = 0, segs - 1 do
-	        local a1 = math.rad(startAng + (i * step))
-	        local a2 = math.rad(startAng + ((i + 1) * step))
+local function DrawDirectionalWedge(cx, cy, radius, thickness, centerAngle, arcWidth)
+	local segs = 16
+	local startAng = centerAngle - (arcWidth / 2)
+	local step = arcWidth / segs
+	local inner = radius - thickness
 
-	        local x1 = cx + math.sin(a1) * (radius - thickness)
-	        local y1 = cy - math.cos(a1) * (radius - thickness)
-	        local x2 = cx + math.sin(a1) * radius
-	        local y2 = cy - math.cos(a1) * radius
-	        local x3 = cx + math.sin(a2) * radius
-	        local y3 = cy - math.cos(a2) * radius
-	        local x4 = cx + math.sin(a2) * (radius - thickness)
-	        local y4 = cy - math.cos(a2) * (radius - thickness)
+	local rad = math.rad(startAng)
+	local sin1, cos1 = math.sin(rad), math.cos(rad)
 
-	        surface.DrawPoly({
-	            { x = x1, y = y1 },
-	            { x = x2, y = y2 },
-	            { x = x3, y = y3 },
-	            { x = x4, y = y4 }
-	        })
-	    end
+	for i = 1, segs do
+		rad = math.rad(startAng + (i * step))
+		local sin2, cos2 = math.sin(rad), math.cos(rad)
+
+		SetPolyPoint(wedgePoly[1], cx + sin1 * inner, cy - cos1 * inner)
+		SetPolyPoint(wedgePoly[2], cx + sin1 * radius, cy - cos1 * radius)
+		SetPolyPoint(wedgePoly[3], cx + sin2 * radius, cy - cos2 * radius)
+		SetPolyPoint(wedgePoly[4], cx + sin2 * inner, cy - cos2 * inner)
+		surface.DrawPoly(wedgePoly)
+
+		sin1, cos1 = sin2, cos2
 	end
+end
 
+local function DetectionCode()
 	local Radius = 280
 	local MaxArcWidth = 44
 	local BaseThickness = 4
@@ -628,7 +682,6 @@ local function DetectionCode()
 	    	local activeWidth = MaxArcWidth * math.Clamp(pct * 1.2, 0.2, 1.0)
 	    	local activeThickness = math.Remap(pct, 0, 1, BaseThickness, MaxThickness)
 
-	        local indicatorColor
 	        local r, g, b = 255, 255, 255
 
     		if meter < 50 then
@@ -641,11 +694,13 @@ local function DetectionCode()
     		    b = 0
     		end
 
-			indicatorColor = Color(r, g, b)
+			draw.NoTexture()
 
-	    	DrawDirectionalWedge(cx, cy, Radius, 2, relAngle, MaxArcWidth, Color(0, 0, 0, 100))
+			surface.SetDrawColor(0, 0, 0, 100)
+			DrawDirectionalWedge(cx, cy, Radius, 2, relAngle, MaxArcWidth)
 
-	    	DrawDirectionalWedge(cx, cy, Radius, activeThickness, relAngle, activeWidth, indicatorColor)
+			surface.SetDrawColor(r, g, b, 255)
+			DrawDirectionalWedge(cx, cy, Radius, activeThickness, relAngle, activeWidth)
 
 			local tipRad = math.rad(relAngle)
 			local dirX = math.sin(tipRad)
@@ -661,13 +716,11 @@ local function DetectionCode()
 			local leftY = cy + dirY * baseDist + perpY * halfWidth
 			local rightX = cx + dirX * baseDist - perpX * halfWidth
 			local rightY = cy + dirY * baseDist - perpY * halfWidth
-			surface.SetDrawColor(indicatorColor)
-			draw.NoTexture()
-			surface.DrawPoly({
-			    { x = tipX,   y = tipY },
-			    { x = rightX, y = rightY },
-			    { x = leftX,  y = leftY }
-			})
+
+			SetPolyPoint(tipPoly[1], tipX, tipY)
+			SetPolyPoint(tipPoly[2], rightX, rightY)
+			SetPolyPoint(tipPoly[3], leftX, leftY)
+			surface.DrawPoly(tipPoly)
 		end
 	end
 end

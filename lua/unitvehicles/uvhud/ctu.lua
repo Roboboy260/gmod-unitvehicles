@@ -45,15 +45,20 @@ local function ctu_racing_main( ... )
     
     ------------------------------------
     
+    -- Bar width (kept in sync with the X() scaled texts drawn on top) and the screen edges it hugs
+    local ctuBarW = UV_UI.X(w * 0.3) - UV_UI.AnchorL(0)
+    local ctuRightX = UV_UI.AnchorR(w) - ctuBarW
+    local ctuLeftX = UV_UI.AnchorL(0)
+
     -- Right Side Info
 	-- Background
     surface.SetDrawColor(255, 255, 255)
 	surface.SetMaterial(UVMaterials["HUD_CTU_RIGHT_BG"])
-    surface.DrawTexturedRect(w - (UV_UI.X(w * 0.3)), h * 0.0775, UV_UI.X(w * 0.3), h * 0.0425)
+    surface.DrawTexturedRect(ctuRightX, h * 0.0775, ctuBarW, h * 0.0425)
 
     surface.SetDrawColor(0, 0, 0, 200)
 	surface.SetMaterial(UVMaterials["HUD_CTU_RIGHT"])
-    surface.DrawTexturedRect(w - (UV_UI.X(w * 0.3)), h * 0.0775, UV_UI.X(w * 0.3), h * 0.0425)
+    surface.DrawTexturedRect(ctuRightX, h * 0.0775, ctuBarW, h * 0.0425)
 
     -- Lap & Checkpoint Counter
 	local lapname = "REPLACEME"
@@ -104,11 +109,11 @@ local function ctu_racing_main( ... )
 		-- Background
 		surface.SetDrawColor(255, 255, 255)
 		surface.SetMaterial(UVMaterials["HUD_CTU_LEFT_BG"])
-		surface.DrawTexturedRect(0, h * 0.0775, UV_UI.X(w * 0.3), h * 0.0425)
+		surface.DrawTexturedRect(ctuLeftX, h * 0.0775, ctuBarW, h * 0.0425)
 
 		surface.SetDrawColor(0, 0, 0, 200)
 		surface.SetMaterial(UVMaterials["HUD_CTU_LEFT"])
-		surface.DrawTexturedRect(0, h * 0.0775, UV_UI.X(w * 0.3), h * 0.0425)
+		surface.DrawTexturedRect(ctuLeftX, h * 0.0775, ctuBarW, h * 0.0425)
 	    
 		-- Position Counter
         draw.SimpleTextOutlined(UVString("uv.results.race.pos.caps"), "UVFont4BiggerItalic2", UV_UI.X(w * 0.28),h * 0.082, Color( 255, 255, 255 ),TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP, 1, Color( 0, 0, 0 ) )
@@ -292,6 +297,7 @@ UV_UI.racing.ctu.events = {
         end
 
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local curTime = CurTime()
             local fadeDuration = 0.125
             local fadeAlpha = 1
@@ -317,17 +323,17 @@ UV_UI.racing.ctu.events = {
 
             -- Background Elements
 			surface.SetDrawColor(0, 0, 0, 225 * fadeAlpha)
-			surface.DrawRect(0, 0, w, h) -- Black BG
+			surface.DrawRect(bx, 0, bw, h) -- Black BG
 			
 			surface.SetDrawColor(255, 255, 255, 255 * fadeAlpha)
 			surface.SetMaterial(UVMaterials["HUD_CTU_GRADIENT_UP"])
-			surface.DrawTexturedRect(0, 0, w, h * 0.25) -- Upper gradient
+			surface.DrawTexturedRect(bx, 0, bw, h * 0.25) -- Upper gradient
 
 			surface.SetMaterial(UVMaterials["HUD_CTU_GRADIENT_DOWN"])
-			surface.DrawTexturedRect(0, h * 0.75, w, h * 0.25) -- Lower gradient
+			surface.DrawTexturedRect(bx, h * 0.75, bw, h * 0.25) -- Lower gradient
 
 			surface.SetMaterial(UVMaterials["HUD_CTU_BAR"])
-			surface.DrawTexturedRect(0, h * 0.2, w, h * 0.02) -- Screen-wide bar
+			surface.DrawTexturedRect(bx, h * 0.2, bw, h * 0.02) -- Screen-wide bar
     	
             draw.SimpleTextOutlined(UVString("uv.results.race.raceresults"), "UVFont4BiggerItalic3", w * 0.1, h * 0.135, Color( 150, 50, 0, 255 * fadeAlpha ), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, 1, Color( 0, 0, 0, 50 * fadeAlpha ) )
             
@@ -422,6 +428,7 @@ UV_UI.racing.ctu.events = {
                 end
             end
         end
+        UV_UI.AllowBleed(ResultPanel)
         
         function OK:DoClick()
             if not closing then

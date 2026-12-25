@@ -1,0 +1,27 @@
+VertexLitGeneric
+{
+	$basetexture			"models\unitvehiclescars\uv_challengercat\skin_0.vtf"
+
+	$nocull 1
+
+	$detail "models\unitvehiclescars\shared\car_scratch"
+    	//$detailscale 1
+   	$detailblendfactor 0.8
+    	$detailblendmode 2
+
+	$bumpmap			"models\unitvehiclescars\shared\damage_n.vtf"
+	"$phong" "1"
+	"$phongboost" "2"
+	"$phongexponent" "200"
+	"$phongfresnelranges" "[.3 1 8]"
+
+	"$envmap" "env_cubemap"
+	"$envmaptint" "[0.1 0.1 0.1]"
+	"$envmapfresnel" "1"
+
+	"$halflambert" "1"
+	"$lightwarptexture" "models/unitvehiclescars/shared/lightwarp"
+	"$rimlight" "1"
+	"$rimlightexponent" "8"
+	"$rimlightboost" "0"
+}

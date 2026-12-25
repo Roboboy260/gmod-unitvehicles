@@ -28,20 +28,21 @@ function UVMenuSound(data)
     }
 end
 
-function UVAddon(rows)
+function UVAddon( rows, type, name )
 	if not istable(rows) then return end
 
 	local block = {}
 
-	for _, row in ipairs(rows) do
-		if istable(row) then
-			table.insert(block, row)
+	for _, row in ipairs( rows ) do
+		if istable( row ) then
+			table.insert( block, row )
 		end
 	end
 
-	if #block > 0 then
-		table.insert(UVMenu.AddonEntries, block)
-	end
+	type = type or 'regular' if not UVMenu.AddonEntries[type] then UVMenu.AddonEntries[type] = {} end
+	name = name or #UVMenu.AddonEntries[type] + 1
+
+	UVMenu.AddonEntries[type][name] = block
 end
 
 --[[ Examples:
@@ -105,24 +106,16 @@ entries = {
 
 if vcmod_main then -- VCMod ELS
 	UVAddon({
-		{ type = "label", text = "VCMod ELS", sv = true },
+		-- { type = "label", text = "VCMod ELS", sv = true },
 		{ type = "bool", text = "uv.vcmod.els", desc = "uv.vcmod.els.desc", convar = "unitvehicle_vcmodelspriority", sv = true },
-	})
-end
-
-if cffunctions then -- Glide // Circular Functions
-	UVAddon({
-		{ type = "label", text = "Glide // Circular Functions", sv = true },
-		{ type = "bool", text = "uv.ailogic.usenitrousracer", desc = "uv.ailogic.usenitrousracer.desc", convar = "unitvehicle_usenitrousracer", sv = true },
-		{ type = "bool", text = "uv.ailogic.usenitrousunit", desc = "uv.ailogic.usenitrousunit.desc", convar = "unitvehicle_usenitrousunit", sv = true },
-	})
+	}, 'regular', 'VCMod ELS (UV)')
 end
 
 if LVS then -- LVS
 	UVAddon({
-		{ type = "label", text = "LVS", sv = true },
+		-- { type = "label", text = "LVS", sv = true },
 		{ type = "bool", text = "uv.lvs.alwaysfullthrottle", desc = "uv.lvs.alwaysfullthrottle.desc", convar = "unitvehicle_lvsalwaysfullthrottle" },
-	})
+	}, 'regular', 'LVS (UV)')
 end
 
 UVMenuSound({
@@ -2761,10 +2754,10 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 
 			if st.voicevar and string.match(st.voicevar, "unitvehicle_") and st.sv then
 				net.Start("UVUpdateSettings")
-				net.WriteTable({ [st.voicevar] = "" })
+				net.WriteTable({ [st.voicevar] = " " })
 				net.SendToServer()
 			elseif st.voicevar then
-				GetConVar(st.voicevar):SetString( "" )
+				GetConVar(st.voicevar):SetString( " " )
 			end
 			
 			timer.Simple(0.1, function()
@@ -2899,6 +2892,7 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 		local presetName = ""
 		local textbox = nil
 
+		UVPresets[st.preset] = UVPresets[st.preset] or {} -- may not have been received yet
 		local presetArray = UVPresets[st.preset]
 
 		local function addButton(name)
@@ -2978,6 +2972,14 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 							}
 						})
 					end)
+				elseif st.preset == 'uvracermanager' then
+					presetName = preset
+					textbox:SetValue(preset)
+					net.Start("UVPresets_Load")
+					net.WriteString(st.preset)
+					net.WriteString(name)
+					net.SendToServer()
+					notification.AddLegacy(string.format(UVString("uv.tool.loaded"), preset), NOTIFY_UNDO, 5)
 				end
 			end
 
@@ -3026,6 +3028,16 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 				empty:SetTextColor(Color(200, 200, 200))
 				empty:SetContentAlignment(5)
 			end
+		end
+
+		local presetHookID = "UVPresetPanel_" .. tostring(panel)
+		hook.Add("UVPresetsEvent", presetHookID, function(_, presetType)
+			if presetType ~= st.preset and presetType ~= "__ALL" then return end
+			presetArray = UVPresets[st.preset] or {}
+			refreshButtons()
+		end)
+		panel.OnRemove = function()
+			hook.Remove("UVPresetsEvent", presetHookID)
 		end
 
 		refreshButtons()
@@ -3178,7 +3190,7 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 			saveBtn.DoClick = function(self)
 				presetName = textbox:GetValue()
 				
-				if st.preset == 'uvunitmanager' then
+				if st.preset == 'uvunitmanager' or st.preset == 'uvracermanager' then
 					local data = {}
 
 					-- for key, value in pairs(UVUnitsConVars) do
@@ -3200,11 +3212,10 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 						-- end
 
 						net.Start("UVPresets_Save")
-						net.WriteString('uvunitmanager')
+						net.WriteString(st.preset)
 						net.WriteString(presetName)
 						net.SendToServer()
 						--presets.Add(st.preset, presetName, data)
-						refreshButtons()
 						notification.AddLegacy(string.format(UVString("uv.tool.saved"), presetName), NOTIFY_UNDO, 5)
 					else
 						notification.AddLegacy(UVString("uv.hm.presets.presetname.require"), NOTIFY_UNDO, 5)
@@ -3256,7 +3267,7 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 			deleteBtn:SetText(" ")
 
 			deleteBtn.DoClick = function(self)
-				if string.Trim(presetName) ~= "" then
+				if (st.preset == 'uvunitmanager' or st.preset == 'uvracermanager') and string.Trim(presetName) ~= "" then
 					local presetFile
 
 					for file, name in pairs(presetArray) do
@@ -3267,7 +3278,7 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 					end
 					
 					net.Start("UVPresets_Remove")
-					net.WriteString('uvunitmanager')
+					net.WriteString(st.preset)
 					net.WriteString(presetFile)
 					net.SendToServer()
 
@@ -3449,7 +3460,7 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 
 			if st.sv then
 				net.Start("UVUpdateSettings")
-				net.WriteTable({ [st.convar] = str })
+				net.WriteTable({ [st.convar] = ( #str == 0 and " " or str ) }) -- i'm sorry
 				net.SendToServer()
 			else
 				local cvar = GetConVar(st.convar)
@@ -5332,6 +5343,12 @@ function UVMenu:Open(menu)
     -- Build tab content
     local function BuildTab(tabIndex)
         center.CurrentTabIndex = tabIndex
+		frame.CurrentTabIndex = tabIndex
+		frame.RefreshCurrentTab = function()
+			if IsValid(frame) then
+				BuildTab(frame.CurrentTabIndex or 1)
+			end
+		end
         center:Clear()
         if descPanel then
             descPanel.Text = ""

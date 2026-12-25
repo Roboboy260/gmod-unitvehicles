@@ -321,8 +321,8 @@ if SERVER then
     end
 
     function UVDamage(vehicle, damage) --damage in fraction of max health (0.1 = 10% of max health)
-        if not IsValid(vehicle) then return end
-        if vehicle.UVWanted and GetConVar("unitvehicle_autohealth"):GetBool() then return end
+        if not IsValid(vehicle) or vehicle.aicontrolled then return end
+        if vehicle.UVWanted and GetConVar("unitvehicle_autohealth"):GetBool() and vehicle:GetClass() ~= "uvair" then return end
 
         if vehicle.IsSimfphyscar then
 
@@ -346,6 +346,9 @@ if SERVER then
                 vehEngine:SetDestroyed(true)
                 vehEngine:OnDestroyed()
             end
+
+        elseif vehicle:GetClass() == "uvair" then
+            vehicle:TakeDamage(vehicle:GetMaxHealth() * damage, DMG_GENERIC)
 
         elseif vehicle:GetClass() == "prop_vehicle_jeep" then
             if VC then
@@ -609,7 +612,7 @@ if SERVER then
 
         local vehicle_class = vehicle:GetClass()
         
-        if not commander and (rhino or not UVCheckUnitLimit()) then
+        if not commander and (rhino or not UVCheckUnitLimit()) and not player then
             SafeRemoveEntity(NPC) --yeahhh
             return
         end
@@ -1096,7 +1099,7 @@ if SERVER then
         -- Penalties for 3s
         local scope = UVGetScope(vehicle)
 
-		if not vehicle.aicontrolled and scope and (scope.InPursuit or scope.IsBeingPulledOver) then
+		if not vehicle.aicontrolled and scope and (scope.InPursuit or scope.IsBeingPulledOver) and not vehicle.RacerVehicle then
 			vehicle.UVBustingPenaltyMult = 5
 		end
 
@@ -1154,28 +1157,23 @@ if SERVER then
                 return
             end
             
-            -- if car:GetVelocity():LengthSqr() > 5000 then
-                -- net.Start("uvresetfailed")
-                -- net.WriteString("uv.resetting.fail.stationary")
-                -- net.Send(ply)
-                -- return
-            -- end
+            if UVResetRequireStationary:GetBool() and car:GetVelocity():LengthSqr() > 5000 then
+                net.Start("uvresetfailed")
+                net.WriteString("uv.resetting.fail.stationary")
+                net.Send(ply)
+                return
+            end
             
-            if car.UVHUDBusting then
+            if car.UVHUDBusting and not UVResetAllowBusted:GetBool() then
                 timer.Remove(key)
                 net.Start("uvresetfailed")
                 net.WriteString("uv.resetting.fail.busting")
                 net.Send(ply)
                 return
             end
-            
-            net.Start( "uvresetcountdown" )
-            net.WriteInt(3, 16)
-            net.Send(ply)
-            
-            timer.Create( key, 3, 1, function()
-                local remaining_reps = timer.TimeLeft( key )
-                
+
+            local resetTime = math.max(0, UVResetTime:GetFloat())
+            local function performReset()
                 if not IsValid(car) or car:GetDriver() ~= ply then
                     timer.Remove(key)
                 end
@@ -1188,7 +1186,18 @@ if SERVER then
 						net.Send(ply)
 					end
 				end
-            end)
+            end
+
+            if resetTime <= 0 then
+                performReset()
+                return
+            end
+
+            net.Start( "uvresetcountdown" )
+            net.WriteFloat(resetTime)
+            net.Send(ply)
+
+            timer.Create( key, resetTime, 1, performReset)
         end
     end)
     
@@ -1204,6 +1213,33 @@ if SERVER then
         local veh = UVGetVehicle( ply )
         if IsValid(veh) then UVDeployWeapon( veh, slot ) end
     end)
+
+    local function UVNotifyPursuitTechForcedCooldown(car, tech)
+        if not IsValid(car) or not tech or not car.PursuitTech then return end
+
+        local slotMask, activeSlot = 0, nil
+        for slot = 1, 2 do
+            if car.PursuitTech[slot] == tech then
+                slotMask = 2 ^ (slot - 1)
+                activeSlot = slot
+                break
+            end
+        end
+
+        if slotMask == 0 then return end
+
+        tech.CooldownStarted = CurTime()
+        UVReplicatePT(car, activeSlot)
+
+        local driver = UVGetDriver(car)
+        if not IsValid(driver) or not driver:IsPlayer() then return end
+
+        net.Start("UVPTForcedCooldown")
+            net.WriteEntity(car)
+            net.WriteUInt(slotMask, 2)
+            net.WriteFloat(tech.LastUsed or 0)
+        net.Send(driver)
+    end
 
     function UVIsPTUpgraded(car, pursuitTech)
         if pursuitTech and pursuitTech.Upgraded ~= nil then
@@ -1230,6 +1266,7 @@ if SERVER then
         car.PursuitTech[slot].Ammo = maxAmmo
         car.PursuitTech[slot].Cooldown = cooldown
         car.PursuitTech[slot].LastUsed = -math.huge
+        car.PursuitTech[slot].CooldownStarted = nil
 		car.PursuitTech[slot].Upgraded = upgraded
 
         UVReplicatePT(car, slot)
@@ -1269,6 +1306,10 @@ if SERVER then
 				net.WriteUInt(ptSlot.Cooldown or 0, 16)
 				net.WriteFloat(ptSlot.LastUsed or 0)
 				net.WriteBool(UVIsPTUpgraded(car, ptSlot))
+				net.WriteBool(ptSlot.CooldownStarted ~= nil)
+				if ptSlot.CooldownStarted ~= nil then
+					net.WriteFloat(ptSlot.CooldownStarted)
+				end
 			net.Broadcast()
 		else
 			-- Clear this slot on clients
@@ -1431,10 +1472,88 @@ if SERVER then
         return false
     end
 
+    UVActiveJammers = UVActiveJammers or {}
+
+    function UVGetJammingSource(entity, includeOwningJammer)
+        if not IsValid(entity) then return end
+
+        local position = entity:WorldSpaceCenter()
+        local owner = entity.racerdeployed
+        if not IsValid(owner) then owner = entity.unitdeployed end
+        if not IsValid(owner) then owner = entity.uvdeployed end
+
+        for jammer in pairs(UVActiveJammers) do
+            local isOwningJammer = jammer == entity or jammer == owner
+            if IsValid(jammer) and jammer.jammerdeployed and (includeOwningJammer or not isOwningJammer) then
+                local radius = jammer.jammerRadius or UVPTJammerDistance:GetFloat()
+                if position:DistToSqr(jammer:WorldSpaceCenter()) <= radius * radius then
+                    return jammer
+                end
+            end
+        end
+    end
+
+    function UVIsEntityJammed(entity, includeOwningJammer)
+        return UVGetJammingSource(entity, includeOwningJammer) ~= nil
+    end
+
+    local function UVIsJammerVehicle(entity)
+        return entity:IsVehicle() or entity.IsSimfphyscar or entity.IsGlideVehicle or entity.LVS or IsValid(entity.UnitVehicle)
+    end
+
+    local function UVSendJammerVictimState(player, isJammed)
+        if not IsValid(player) or not player:IsPlayer() then return end
+
+        net.Start("UVWeaponJammerState")
+            net.WriteBool(isJammed)
+        net.Send(player)
+    end
+
+    local function UVUpdateJammerClientState(player, vehicle, isJammed)
+        if not IsValid(player) or not player:IsPlayer() then return end
+
+        player.jammerVictimVehicles = player.jammerVictimVehicles or {}
+        local wasJammed = next(player.jammerVictimVehicles) ~= nil
+        if isJammed then
+            player.jammerVictimVehicles[vehicle] = true
+        else
+            player.jammerVictimVehicles[vehicle] = nil
+        end
+        local isPlayerJammed = next(player.jammerVictimVehicles) ~= nil
+        if not isPlayerJammed then player.jammerVictimVehicles = nil end
+
+        if wasJammed ~= isPlayerJammed then
+            UVSendJammerVictimState(player, isPlayerJammed)
+        end
+    end
+
+    local function UVSetJammerVictimSource(vehicle, jammer, affected)
+        if not IsValid(vehicle) then return end
+
+        vehicle.jammerSources = vehicle.jammerSources or {}
+        if affected then
+            vehicle.jammerSources[jammer] = true
+        else
+            vehicle.jammerSources[jammer] = nil
+        end
+        local isJammed = next(vehicle.jammerSources) ~= nil
+        if not isJammed then vehicle.jammerSources = nil end
+
+        local driver = UVGetDriver(vehicle)
+        local previousDriver = vehicle.jammerStateDriver
+        if previousDriver ~= driver then
+            UVUpdateJammerClientState(previousDriver, vehicle, false)
+            vehicle.jammerStateDriver = IsValid(driver) and driver or nil
+            UVUpdateJammerClientState(driver, vehicle, isJammed)
+        else
+            UVUpdateJammerClientState(driver, vehicle, isJammed)
+        end
+    end
+
     function UVDeployWeapon(car, slot)
         if not IsValid(car) then return end
         if car.uvbusted or car.wrecked then return end
-        if UVJammerDeployed and not car.jammerexempt then return end
+        if UVIsEntityJammed(car) then return end
         if not car.PursuitTech then return end
         if isEngineNotRunning(car) then return end
         
@@ -1446,6 +1565,18 @@ if SERVER then
         if not pursuit_tech then return end
         
         if pursuit_tech.Ammo <= 0 then return end
+        local activeTechs = {
+            EMP = car.empTarget ~= nil,
+            Killswitch = car.uvkillswitching,
+            ESF = car.esfon,
+            Jammer = car.jammerdeployed,
+            Juggernaut = car.juggernauton,
+            Ghost = car.ghoston,
+            Grappler = car.grappleron,
+        }
+        if activeTechs[pursuit_tech.Tech] then return end
+
+        local cooldownStarted = pursuit_tech.CooldownStarted or pursuit_tech.LastUsed
         
         local driver = car:GetDriver()
 
@@ -1453,7 +1584,7 @@ if SERVER then
         
         if pursuit_tech.Tech == "Shockwave" then --SHOCKWAVE
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             if IsValid(driver) then
                 UVPTEvent({driver}, 'Shockwave', 'Use', {['Test'] = 'Hello world!'})
@@ -1466,7 +1597,7 @@ if SERVER then
             pursuit_tech.Ammo = pursuit_tech.Ammo - 1
         elseif pursuit_tech.Tech == "ESF" then --ESF
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             car:RemoveCallOnRemove("uvesf"..car:EntIndex())
             
             UVDeployESF(car, pursuit_tech)
@@ -1494,7 +1625,7 @@ if SERVER then
             end)
         elseif pursuit_tech.Tech == "Stunmine" then --MINE
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             UVDeployStunmine(car, pursuit_tech)
             
@@ -1508,7 +1639,7 @@ if SERVER then
 
         elseif pursuit_tech.Tech == "Jammer" then --JAMMER
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             UVDeployJammer(car, pursuit_tech)
             
@@ -1522,7 +1653,7 @@ if SERVER then
 
         elseif pursuit_tech.Tech == "Spikestrip" then --SPIKESTRIP
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
 
             if car.UnitVehicle then
                 UVChatterSpikeStripDeployed(car.UnitVehicle)
@@ -1531,7 +1662,7 @@ if SERVER then
             UVDeploySpikeStrip(car, not car.UnitVehicle)
 
             timer.Simple( .5, function()
-                if IsValid(car) and (not UVJammerDeployed or car.jammerexempt) then
+                if IsValid(car) and not UVIsEntityJammed(car) then
                     if UVIsPTUpgraded(car, pursuit_tech) then
                         UVDeploySpikeStrip(car, not car.UnitVehicle)
                     end
@@ -1547,7 +1678,7 @@ if SERVER then
             end
         elseif pursuit_tech.Tech == 'Repair Kit' then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
 
             if car.UnitVehicle then
                 UVChatterRepairKitDeployed(car.UnitVehicle)
@@ -1566,7 +1697,7 @@ if SERVER then
             end
         elseif pursuit_tech.Tech == 'Killswitch' then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             local result = UVDeployKillSwitch(car, false, pursuit_tech)
             
@@ -1577,7 +1708,7 @@ if SERVER then
             end
         elseif pursuit_tech.Tech == 'Power Play' then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             local result = UVPowerPlay(car, pursuit_tech)
             
@@ -1592,7 +1723,7 @@ if SERVER then
             end
         elseif pursuit_tech.Tech == 'EMP' then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             local result = UVDeployEMP(car, pursuit_tech)
             
@@ -1603,7 +1734,7 @@ if SERVER then
             end
         elseif pursuit_tech.Tech == "Shock Ram" then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             if IsValid(driver) then
                 UVPTEvent({driver}, 'ShockRam', 'Use', {['Test'] = 'Hello world!'})
@@ -1616,7 +1747,7 @@ if SERVER then
             pursuit_tech.Ammo = pursuit_tech.Ammo - 1
         elseif pursuit_tech.Tech == "GPS Dart" then
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             
             if IsValid(driver) then
                 UVPTEvent({driver}, 'GPSDart', 'Use', {['Test'] = 'Hello world!'})
@@ -1625,7 +1756,7 @@ if SERVER then
             UVDeployGPSDart(car)
 
             timer.Simple( .5, function()
-                if IsValid(car) and UVIsPTUpgraded(car, pursuit_tech) and (not UVJammerDeployed or car.jammerexempt) then
+                if IsValid(car) and UVIsPTUpgraded(car, pursuit_tech) and not UVIsEntityJammed(car) then
                     UVDeployGPSDart(car)
                 end
             end)
@@ -1635,10 +1766,10 @@ if SERVER then
             pursuit_tech.Ammo = pursuit_tech.Ammo - 1
         elseif pursuit_tech.Tech == "Juggernaut" then --Juggernaut
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown or car.aicontrolled then return end
+            if CurTime() - cooldownStarted < Cooldown or car.aicontrolled then return end
             car:RemoveCallOnRemove("uvjuggernaut"..car:EntIndex())
             
-            UVDeployJuggernaut(car)
+            UVDeployJuggernaut(car, pursuit_tech)
             
             pursuit_tech.LastUsed = CurTime()
             pursuit_tech.Ammo = pursuit_tech.Ammo - 1
@@ -1668,10 +1799,10 @@ if SERVER then
             if car.hasreset then return end
 
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown or car.aicontrolled then return end
+            if CurTime() - cooldownStarted < Cooldown or car.aicontrolled then return end
             car:RemoveCallOnRemove("uvghost"..car:EntIndex())
             
-            UVDeployGhost(car)
+            UVDeployGhost(car, pursuit_tech)
             
             pursuit_tech.LastUsed = CurTime()
             pursuit_tech.Ammo = pursuit_tech.Ammo - 1
@@ -1696,7 +1827,7 @@ if SERVER then
             end)
         elseif pursuit_tech.Tech == "Grappler" then --Grappler
             local Cooldown = pursuit_tech.Cooldown
-            if CurTime() - pursuit_tech.LastUsed < Cooldown then return end
+            if CurTime() - cooldownStarted < Cooldown then return end
             car:RemoveCallOnRemove("uvgrappler"..car:EntIndex())
             
             UVDeployGrappler(car, pursuit_tech)
@@ -1719,6 +1850,7 @@ if SERVER then
         end
 
         if used then
+            pursuit_tech.CooldownStarted = nil
             UVReplicatePT( car, slot )
             UVAddInfraction(car, 'endanger')
         end
@@ -1778,6 +1910,7 @@ if SERVER then
         local hookIdentifier = "UVEMP_"..carEntityIndex
 
         local useCooldown = 5
+        local lockOnDuration = isUnit and UVUnitPTEMPLockOnDuration:GetFloat() or UVPTEMPLockOnDuration:GetFloat()
 
         local target, targetDriver, targetCreationID, targetEntityIndex = nil
 
@@ -1835,6 +1968,7 @@ if SERVER then
         target:EmitSound("gadgets/emp/lockonloop.wav")
 
         local function empClean()
+            UVNotifyPursuitTechForcedCooldown(car, pursuitTech)
             car.empTarget = nil
             car.startLock = nil
             car.empCleanup = nil
@@ -1860,7 +1994,7 @@ if SERVER then
         hook.Add( "Think", hookIdentifier, function()
             if not IsValid( car ) or not IsValid( target ) then return globalCleanup() end
             if (car.uvbusted or car.wrecked) or (target.uvbusted or target.wrecked) then return globalCleanup() end
-            if UVJammerDeployed and not car.jammerexempt then 
+            if UVIsEntityJammed(car) or UVIsEntityJammed(target, true) then
                 globalCleanup()
 
                 if car.UnitVehicle then
@@ -1874,7 +2008,7 @@ if SERVER then
                 return false
             end
 
-            if CurTime() - car.startLock >= 5 then
+            if CurTime() - car.startLock >= lockOnDuration then
                 empClean()
 
                 if not UVIsVehicleInCone( car, target, 90, maxDistance ) then 
@@ -2204,6 +2338,7 @@ if SERVER then
         if not car.esfon then return end
 
         if IsValid(car) then
+            UVNotifyPursuitTechForcedCooldown(car, car.esfPursuitTech)
             car.esfon = nil
 			car.esfPursuitTech = nil
 
@@ -2252,6 +2387,7 @@ if SERVER then
             if skyhammer and closestdistancetosuspect < 6250000 or closestdistancetosuspect < 250000 then
                 car.uvkillswitchingtarget = closestsuspect
                 car.uvkillswitching = true
+                car.uvkillswitchPursuitTech = pursuitTech
 
                 if skyhammer then
                     net.Start("UVWeaponSkyhammerEnable")
@@ -2277,7 +2413,9 @@ if SERVER then
                 timer.Simple(lockontime, function() --HIT
                     if IsValid(car) and IsValid(car.uvkillswitchingtarget) then
                         if car.uvkillswitching and not car.uvkillswitchingtarget.enginedisabledbyuv then
+                            UVNotifyPursuitTechForcedCooldown(car, car.uvkillswitchPursuitTech)
                             car.uvkillswitching = nil
+                            car.uvkillswitchPursuitTech = nil
                             local kstime = UVUnitPTKillSwitchDisableDuration:GetInt()
                             local enemyVehicle = car.uvkillswitchingtarget
                             local enemyCallsign = enemyVehicle.racer or "Racer "..enemyVehicle:EntIndex()
@@ -2372,7 +2510,7 @@ if SERVER then
         local enemy = car.uvkillswitchingtarget
         local AI = car.UnitVehicle
         
-        if not IsValid(enemy) or car.damagecooldown or car.crashing or (UVJammerDeployed and not car.jammerexempt) then
+        if not IsValid(enemy) or car.damagecooldown or car.crashing or UVIsEntityJammed(car) or UVIsEntityJammed(enemy, true) then
             UVDeactivateKillSwitch(car)
             return
         end
@@ -2397,7 +2535,9 @@ if SERVER then
     function UVDeactivateKillSwitch(car)
         if not car.uvkillswitching then return end
 
+        UVNotifyPursuitTechForcedCooldown(car, car.uvkillswitchPursuitTech)
         car.uvkillswitching = nil
+        car.uvkillswitchPursuitTech = nil
 
         if car:GetClass() == "uvair" then
             net.Start("UVWeaponSkyhammerDisable")
@@ -2478,9 +2618,12 @@ if SERVER then
                     -- local phmass = math.Round(objectphys:GetMass())
                     -- UVBounty = UVBounty+phmass
                     UVDamage(object, damage)
+                    if object:GetClass() == "uvair" then
+                        object:TakePursuitTechHit(upgraded)
+                    end
                     attachVictim = true
 
-                if attachVictim and (object:IsVehicle() or object.LVS) then
+                if attachVictim and (object:IsVehicle() or object.LVS or object:GetClass() == "uvair") then
                     table.insert( affectedTargets, object )
                 end
             end
@@ -2500,77 +2643,165 @@ if SERVER then
     end
 
     --JAMMER
-    function UVDeployJammer(car, pursuitTech)
-        if UVJammerDeployed then return end
-        
-        UVJammerDeployed = true
-        car.jammerdeployed = true
-        car.jammerexempt = true
+    local function UVUpdateJammerVictims(car)
+        if not IsValid(car) or not car.jammerdeployed then return end
 
-        local time = UVPTJammerDuration:GetInt()
-        if UVIsPTUpgraded(car, pursuitTech) then
-            time = time * 2
+        local position = car:WorldSpaceCenter()
+        local radius = car.jammerRadius
+        local radiusSqr = radius * radius
+        local currentVictims = {}
+
+        for _, entity in ipairs(ents.FindInSphere(position, radius)) do
+            if entity ~= car and IsValid(entity) and UVIsEntityJammed(entity) then
+                local class = entity:GetClass()
+                if class == "entity_uvgpsdart" then
+                    entity:DestroyDart()
+                elseif class == "entity_uvbombstrip" then
+                    entity:BombExplode()
+                elseif class == "entity_uvspikestrip" or class == "entity_uvstunmine" or class == "entity_uvroadblockcar" then
+                    entity:Remove()
+                end
+            end
+
+            if entity ~= car and IsValid(entity) and UVIsJammerVehicle(entity)
+                and entity:WorldSpaceCenter():DistToSqr(position) <= radiusSqr then
+                local isNewVictim = car.jammerVictims[entity] == nil
+                UVSetJammerVictimSource(entity, car, true)
+                local driver = UVGetDriver(entity)
+                currentVictims[entity] = IsValid(driver) and driver or false
+                if isNewVictim then
+                    if entity.jammerdeployed
+                        and entity:WorldSpaceCenter():DistToSqr(position) <= entity.jammerRadius * entity.jammerRadius then
+                        car.jammerVictims[entity] = currentVictims[entity]
+                        entity.jammerVictims[car] = IsValid(UVGetDriver(car)) and UVGetDriver(car) or false
+                        UVSetJammerVictimSource(car, entity, true)
+
+                        UVEndJammer(car)
+                        UVEndJammer(entity)
+                        UVDeactivateActivePursuitTechs(car)
+                        UVDeactivateActivePursuitTechs(entity)
+                        return
+                    end
+
+                    car.jammerVictims[entity] = currentVictims[entity]
+                    UVDeactivateActivePursuitTechs(entity)
+                end
+            end
         end
-        
+
+        for victim in pairs(car.jammerVictims) do
+            if currentVictims[victim] == nil then
+                if IsValid(victim) then
+                    UVSetJammerVictimSource(victim, car, false)
+                else
+                    UVUpdateJammerClientState(car.jammerVictims[victim], victim, false)
+                end
+            end
+        end
+
+        car.jammerVictims = currentVictims
+    end
+
+    function UVDeployJammer(car, pursuitTech)
+        if not IsValid(car) or car.jammerdeployed or UVIsEntityJammed(car) then return end
+
+        local upgraded = UVIsPTUpgraded(car, pursuitTech)
+        car.jammerdeployed = true
+        car.jammerPursuitTech = pursuitTech
+        car.jammerRadius = math.max(0, UVPTJammerDistance:GetFloat())
+        if upgraded then
+            car.jammerRadius = car.jammerRadius * 2
+        end
+        car.jammerVictims = {}
+        car.jammerOwnerDriver = UVGetDriver(car)
+        UVActiveJammers[car] = true
+
+        local duration = UVPTJammerDuration:GetInt()
+        if upgraded then
+            duration = duration * 2
+        end
+
         if UVBackupUnderway and not UVBackupTenSeconds and UVResourcePointsTimerMax then
             UVResourcePointsTimerMax = UVResourcePointsTimerMax + 10
         end
 
-        local isUnit = car.UnitVehicle
-        
-        net.Start("UVWeaponJammerEnable")
-        if (UVGetDriver(car) and UVGetDriver(car):IsPlayer()) then
-            net.WriteEntity(UVGetDriver(car))
+        if IsValid(car.jammerOwnerDriver) and car.jammerOwnerDriver:IsPlayer() then
+            net.Start("UVWeaponJammerEnable")
+                net.WriteEntity(car.jammerOwnerDriver)
+            net.Send(car.jammerOwnerDriver)
         end
-        net.Broadcast()
-        
-        car:EmitSound( "gadgets/jammer/loop2.wav" )
-        
+
+        car:EmitSound("gadgets/jammer/loop2.wav")
         car:CallOnRemove("UVJammerRemove", function()
             UVEndJammer(car)
         end)
-        
-        timer.Simple(time, function()
+
+        local jammerTimerName = "UVJammer_" .. car:EntIndex() .. "_" .. car:GetCreationID()
+        car.jammerTimerName = jammerTimerName
+        timer.Create(jammerTimerName, 0.1, 0, function()
+            if not IsValid(car) or not car.jammerdeployed then
+                timer.Remove(jammerTimerName)
+                return
+            end
+            UVUpdateJammerVictims(car)
+        end)
+
+        UVUpdateJammerVictims(car)
+        timer.Simple(duration, function()
             if IsValid(car) then
                 UVEndJammer(car)
-                car:RemoveCallOnRemove("UVJammerRemove")
             end
         end)
-        
-        for _, vehicle in ipairs(ents.GetAll()) do
-            if vehicle ~= car and not vehicle.jammerexempt then
-                UVDeactivateActivePursuitTechs(vehicle)
-            end
-        end
-        
+
         UVSoundChatter(car, 1, "", 3)
 
-        for _, v in pairs(ents.FindByClass("npc_racervehicle")) do
-            v:AddEnemy(car)
+        for _, racer in ipairs(ents.FindInSphere(car:WorldSpaceCenter(), car.jammerRadius)) do
+            if racer:GetClass() == "npc_racervehicle" then
+                racer:AddEnemy(car)
+            end
         end
-        
     end
-    
+
     function UVEndJammer(car)
         if not car.jammerdeployed then return end
 
+        UVNotifyPursuitTechForcedCooldown(car, car.jammerPursuitTech)
+        UVActiveJammers[car] = nil
+        if car.jammerTimerName then
+            timer.Remove(car.jammerTimerName)
+            car.jammerTimerName = nil
+        end
+
+        for victim, driver in pairs(car.jammerVictims or {}) do
+            if IsValid(victim) then
+                UVSetJammerVictimSource(victim, car, false)
+            else
+                UVUpdateJammerClientState(driver, victim, false)
+            end
+        end
+        car.jammerVictims = nil
+
+        car.jammerPursuitTech = nil
         car.jammerdeployed = nil
-        UVJammerDeployed = nil
-        car.jammerexempt = nil
+        car.jammerRadius = nil
         if IsValid(car) then
             car:RemoveCallOnRemove("UVJammerRemove")
         end
-        net.Start("UVWeaponJammerDisable")
-        if IsValid(UVGetDriver(car)) then
-            net.WriteEntity(UVGetDriver(car))
+
+        local ownerDriver = car.jammerOwnerDriver
+        if IsValid(ownerDriver) and ownerDriver:IsPlayer() then
+            net.Start("UVWeaponJammerDisable")
+                net.WriteEntity(ownerDriver)
+            net.Send(ownerDriver)
         end
-        net.Broadcast()
+        car.jammerOwnerDriver = nil
+
         if IsValid(car) then
-            car:StopSound( "gadgets/jammer/loop2.wav" )
-            car:EmitSound( "gadgets/jammer/deactivate1.wav" )
+            car:StopSound("gadgets/jammer/loop2.wav")
+            car:EmitSound("gadgets/jammer/deactivate1.wav")
         end
-        
-        if UVTargeting then
+
+        if UVTargeting and IsValid(car) then
             UVSoundChatter(car, "nil", "dispatchjammerend", nil, "DISPATCH")
         end
     end
@@ -2719,10 +2950,11 @@ if SERVER then
     end
 
     --JUGGERNAUT
-    function UVDeployJuggernaut(car)
+    function UVDeployJuggernaut(car, pursuitTech)
         local driver = UVGetDriver(car)
 
         car.juggernauton = true
+        car.juggernautPursuitTech = pursuitTech
         local e = EffectData()
         e:SetEntity(car)
         util.Effect("entity_remove", e)
@@ -2735,7 +2967,9 @@ if SERVER then
         if not car.juggernauton then return end
 
         if IsValid(car) then
+            UVNotifyPursuitTechForcedCooldown(car, car.juggernautPursuitTech)
             car.juggernauton = nil
+            car.juggernautPursuitTech = nil
 
             net.Start("UVWeaponJuggernautDisable")
             net.WriteEntity(car)
@@ -2753,10 +2987,11 @@ if SERVER then
     end
 
     --GHOST
-    function UVDeployGhost(car)
+    function UVDeployGhost(car, pursuitTech)
         local driver = UVGetDriver(car)
 
         car.ghoston = true
+        car.ghostPursuitTech = pursuitTech
         
         car:SetCollisionGroup(20)
 
@@ -2771,7 +3006,9 @@ if SERVER then
         if not car.ghoston or car.hasreset then return end
 
         if IsValid(car) then
+            UVNotifyPursuitTechForcedCooldown(car, car.ghostPursuitTech)
             car.ghoston = nil
+            car.ghostPursuitTech = nil
 
             car:SetCollisionGroup(0)
 
@@ -2786,6 +3023,7 @@ if SERVER then
     --GRAPPLER
     function UVDeployGrappler(car, pursuitTech)
         car.grappleron = true
+        car.grapplerPursuitTech = pursuitTech
 
         if car.grappler and IsValid(car.grappler) then
             car.grappler:Remove()
@@ -2804,9 +3042,11 @@ if SERVER then
     end
     
     function UVDeactivateGrappler(car, force)
+        UVNotifyPursuitTechForcedCooldown(car, car.grapplerPursuitTech)
+        car.grapplerPursuitTech = nil
         car.grappleron = nil
 
-        if force or car.wrecked or UVJammerDeployed then
+        if force or car.wrecked or UVIsEntityJammed(car) then
             if car.grappler and IsValid(car.grappler) then
                 if IsValid(car.grapplerconstraint) then
                     car.grapplerconstraint:Remove()
@@ -2814,6 +3054,7 @@ if SERVER then
                 car.grapplerconstraint = nil
                 car.grappler:Remove()
                 car.grappler = nil
+                car.grapplerentity = nil
             end
         end
 
@@ -2833,6 +3074,7 @@ if SERVER then
     function UVDeactivateActivePursuitTechs(car)
         if not IsValid(car) then return end
 
+        if car.jammerdeployed and UVIsEntityJammed(car) then UVEndJammer(car) end
         if car.esfon then UVDeactivateESF(car) end
         if car.uvkillswitching then UVDeactivateKillSwitch(car) end
         if car.juggernauton then UVDeactivateJuggernaut(car) end
@@ -2852,7 +3094,7 @@ if SERVER then
         local closest_entpos = closest_ent:WorldSpaceCenter()
         local closest_entlocal = object:WorldToLocal(closest_entpos)
 
-        local weld_entity = nil
+        local weld_entity = object
 
         local grapplerThinkID = "UVGrapplerThink"..car:EntIndex()
         
@@ -2929,8 +3171,11 @@ if SERVER then
                 Color(225,255,0) --color
             )
 
+
+
             car.grapplerconstraint = cons
             car.grappler = rope
+            car.grapplerentity = weld_entity
 
             local time = disableduration
 
@@ -2978,30 +3223,34 @@ else -- client settings
     
     net.Receive("UVWeaponJammerEnable", function()
         local ply = net.ReadEntity()
-        if ply ~= LocalPlayer() then --VICTIM
-            uvclientjammed = true
-            surface.PlaySound( "gadgets/jammer/activate2.wav" )
-            LocalPlayer():EmitSound("gadgets/jammer/loop1.wav", 100, 100, 1, CHAN_STATIC)
-            hook.Add("RenderScreenspaceEffects", "UVJammedScreen", function()
-                DrawMaterialOverlay( "effects/tvscreen_noise003a", 1 )
-            end )
-            -- notification.AddLegacy( "YOU'RE BEING JAMMED!", NOTIFY_ERROR, 10 )
-        else --ATTACKER
+        if ply == LocalPlayer() then
             surface.PlaySound( "gadgets/jammer/activate1.wav" )
-            -- notification.AddLegacy( "Jammer is now active!", NOTIFY_GENERIC, 10 )
         end
     end)
     
     net.Receive("UVWeaponJammerDisable", function()
         local ply = net.ReadEntity()
-        if ply ~= LocalPlayer() then --VICTIM
-            uvclientjammed = nil
-            LocalPlayer():StopSound( "gadgets/jammer/loop1.wav" )
-            surface.PlaySound( "gadgets/jammer/deactivate1.wav" )
-        else --ATTACKER
+        if ply == LocalPlayer() then
             surface.PlaySound( "gadgets/jammer/deactivate2.wav" )
         end
-        hook.Remove("RenderScreenspaceEffects", "UVJammedScreen")
+    end)
+
+    net.Receive("UVWeaponJammerState", function()
+        local isJammed = net.ReadBool()
+        if uvclientjammed == isJammed then return end
+
+        uvclientjammed = isJammed or nil
+        if isJammed then
+            surface.PlaySound("gadgets/jammer/activate2.wav")
+            LocalPlayer():EmitSound("gadgets/jammer/loop1.wav", 100, 100, 1, CHAN_STATIC)
+            hook.Add("RenderScreenspaceEffects", "UVJammedScreen", function()
+                DrawMaterialOverlay("effects/tvscreen_noise003a", 1)
+            end)
+        else
+            LocalPlayer():StopSound("gadgets/jammer/loop1.wav")
+            surface.PlaySound("gadgets/jammer/deactivate1.wav")
+            hook.Remove("RenderScreenspaceEffects", "UVJammedScreen")
+        end
     end)
 
     net.Receive("UVWeaponSkyhammerEnable", function()

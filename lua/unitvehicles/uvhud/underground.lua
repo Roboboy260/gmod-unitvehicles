@@ -149,6 +149,7 @@ UV_UI.racing.underground.events = {
         end
         
         ResultPanel.Paint = function(self, w, h)
+            local bx, bw = UV_UI.Bleed(self) -- full-screen background area (ultrawide)
             local curTime = CurTime()
             local fadeDuration = 0.25 -- seconds
             local fadeAlpha = 1
@@ -170,7 +171,7 @@ UV_UI.racing.underground.events = {
             
             -- Main black background
             surface.SetDrawColor(0, 0, 0, 150)
-            surface.DrawRect(0, 0, w, h)
+            surface.DrawRect(bx, 0, bw, h)
             
             -- Draw rows and alternating backgrounds fully visible when revealed
             local startIndex = scrollOffset + 1
@@ -178,10 +179,10 @@ UV_UI.racing.underground.events = {
             
             -- Upper blue BG
             surface.SetDrawColor(38, 93, 160, math.floor(200 * fadeAlpha))
-            surface.DrawRect(w * 0.7, 0, w * 0.33, h * 0.075)
+            surface.DrawRect(w * 0.7, 0, w * 0.3, h * 0.075)
             
             -- Lower blue BG
-            surface.DrawRect(w * 0.7, h * 0.9, w * 0.33, h * 0.125)
+            surface.DrawRect(w * 0.7, h * 0.9, w * 0.3, h * 0.125)
             
             for i = startIndex, endIndex do
                 local entry = displaySequence[i]
@@ -189,10 +190,10 @@ UV_UI.racing.underground.events = {
                 local yPos = h * 0.08 + (localIndex - 1) * (h * 0.09)
                 
                 surface.SetDrawColor(38, 93, 160, math.floor(200 * fadeAlpha))
-                surface.DrawRect(w * 0.7, yPos, w * 0.33, h * 0.085)
+                surface.DrawRect(w * 0.7, yPos, w * 0.3, h * 0.085)
                 
                 surface.SetDrawColor(104, 172, 255, math.floor(200 * fadeAlpha))
-                surface.DrawRect(w * 0.7025, yPos + (h * 0.005), w * 0.33, h * 0.0375)
+                surface.DrawRect(w * 0.7025, yPos + (h * 0.005), w * 0.2975, h * 0.0375)
                 
                 if entry.posText then
                     draw.SimpleText(entry.posText, "UVFont", w * 0.715, yPos + (h * 0.04), Color(255, 255, 255, math.floor(255 * fadeAlpha)), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
@@ -256,6 +257,7 @@ UV_UI.racing.underground.events = {
                 end
             end
         end
+        UV_UI.AllowBleed(ResultPanel)
         
         function OK:DoClick()
             if not closing then

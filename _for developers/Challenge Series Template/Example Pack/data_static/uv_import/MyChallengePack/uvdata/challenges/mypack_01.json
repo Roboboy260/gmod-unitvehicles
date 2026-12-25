@@ -1,0 +1,14 @@
+{
+	"Name": "Lime Light",
+	"Description": "A simple example: earn bounty in a vehicle preset from the challengevehicles folder.",
+	"Author": "Your Name",
+	"Series": "My Challenge Pack",
+	"SeriesOrder": 100,
+	"Order": 1,
+	"Heat": 2,
+	"MaxHeat": 3,
+	"Vehicle": "mypack_corvette",
+	"Goals": [
+		{ "Type": "bounty", "Target": 40000 }
+	]
+}

@@ -48,8 +48,8 @@ local function prostreet_racing_main( ... )
     surface.SetDrawColor(0, 0, 0, 200)
     surface.DrawRect(UV_UI.XScaled(w * 0.425), h * 0.075, UV_UI.W(w * 0.15), h * 0.05)
 
-	draw.SimpleTextOutlined(UVString("uv.race.hud.time.ps"), "UVFont5", w * 0.5, h * 0.035, Color( 255, 255, 255, 150 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1.5, Color( 0, 0, 0 ) )
-	draw.SimpleTextOutlined(Carbon_FormatRaceTime((UVHUDRaceInfo.Info.Started and (CurTime() - UVHUDRaceInfo.Info.Time)) or 0), "UVFont5", w * 0.5, h * 0.0775, Color( 255, 255, 255 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1.5, Color( 0, 0, 0 ) )
+	draw.SimpleTextOutlined(UVString("uv.race.hud.time.ps"), "UVFont5", UV_UI.XScaled(w * 0.5), h * 0.035, Color( 255, 255, 255, 150 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1.5, Color( 0, 0, 0 ) )
+	draw.SimpleTextOutlined(Carbon_FormatRaceTime((UVHUDRaceInfo.Info.Started and (CurTime() - UVHUDRaceInfo.Info.Time)) or 0), "UVFont5", UV_UI.XScaled(w * 0.5), h * 0.0775, Color( 255, 255, 255 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1.5, Color( 0, 0, 0 ) )
 
     -- Lap & Checkpoint Counter
 	local lapname = "REPLACEME"
@@ -413,9 +413,10 @@ UV_UI.racing.prostreet.events = {
             end
             -- Setup transformation matrix
             local matrix = Matrix()
-            matrix:Translate(Vector(w * 0.5, 0, 0))         -- move origin to horizontal center
+            local pivotX = self:LocalToScreen(w * 0.5, 0)   -- model matrix works in screen space (panel may not sit at x = 0)
+            matrix:Translate(Vector(pivotX, 0, 0))          -- move origin to horizontal center
             matrix:Scale(Vector(scaleX, 1, 1))              -- scale horizontally
-            matrix:Translate(Vector(-w * 0.5, 0, 0))        -- move origin back
+            matrix:Translate(Vector(-pivotX, 0, 0))         -- move origin back
             
             cam.PushModelMatrix(matrix)
             
@@ -879,5 +880,12 @@ UV_UI.racing.prostreet.events = {
 				immediate = true,
 			})
 		end
+	end,
+
+	onKnockedOut = function(text)
+		UV_UI.racing.prostreet.events.CenterNotification({
+			text = text,
+			immediate = true,
+		})
 	end,
 }

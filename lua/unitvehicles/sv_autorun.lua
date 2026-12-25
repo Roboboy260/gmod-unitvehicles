@@ -22,6 +22,7 @@ local RepairCooldown = GetConVar("unitvehicle_repaircooldown")
 local RepairRange = GetConVar("unitvehicle_repairrange")
 local RacerTags = GetConVar("unitvehicle_racertags")
 local RacerPursuitTech = GetConVar("unitvehicle_racerpursuittech")
+local RacerPursuitTechUpgradedChance = GetConVar("unitvehicle_racerpursuittechupgradedchance")
 local DisengageOnHeatChange = GetConVar("unitvehicle_disengageonheatchange")
 
 --unit convars
@@ -92,6 +93,7 @@ NETWORK_STRINGS = {
 	"UV_SendPursuitTech",
 	"UVPTUse",
 	"UVPTEvent",
+	"UVPTForcedCooldown",
 	
 	"UVWeaponESFEnable",
 	"UVWeaponESFDisable",
@@ -104,6 +106,7 @@ NETWORK_STRINGS = {
 	
 	"UVWeaponJammerEnable",
 	"UVWeaponJammerDisable",
+	"UVWeaponJammerState",
 
 	"UVWeaponSkyhammerEnable",
 	"UVWeaponSkyhammerDisable",
@@ -327,7 +330,6 @@ NETWORK_STRINGS = {
 	"uvrace_announcebestlaptime",
 	'UVResetPosition',
 	"UVRace_BeginEndCountdown",
-	"UVRace_StopEndCountdown",
 	"UVActionCamStart",
 	"UVActionCamStop",
 
@@ -371,6 +373,7 @@ NETWORK_STRINGS = {
 	"UVPresets_Set",
 	"UVPresets_Save",
 	"UVPresets_Load",
+	"UVPresets_Loaded",
 	"UVVehicleSpawnChance",
 }
 
@@ -501,6 +504,9 @@ concommand.Add("uv_resetallsettings", function(ply)
 	RepairCooldown:Revert()
 	RepairRange:Revert()
 	RacerTags:Revert()
+	UVResetTime:Revert()
+	UVResetAllowBusted:Revert()
+	UVResetRequireStationary:Revert()
 end)
 
 function UV_StartPursuit(ply, skipCountdown)
@@ -880,7 +886,7 @@ function HandleVehicleSpawning(Patrolling)
 		['roadblock'] = function()
 			local units = ents.FindByClass("npc_uv*")
 			local unit = units[math.random(#units)]
-			if not UVDeployRoadblock(unit) then UVAutoSpawn(nil) end
+			if not UVDeployRoadblock(unit) and table.HasValue( pool, 'normal' ) then UVAutoSpawn(nil) end
 		end,
 		['normal'] = function()
 			UVAutoSpawn(nil)
@@ -936,143 +942,8 @@ function UVRestoreResourcePoints()
 	UVBackupUnderway = nil
 end
 
-function UVRequestVectorsnavmesh( start, goal, carwidth )
-	local startArea = navmesh.GetNearestNavArea( start )
-	local goalArea = navmesh.GetNearestNavArea( goal )
-	
-	if UVEnemyEscaping then
-		local navmeshtable = navmesh.GetAllNavAreas()
-		if next(navmeshtable) ~= nil then
-			goalArea = navmeshtable[math.random(#navmeshtable)] --Go to a random spot when searching
-		end
-	end
-	
-	if not carwidth then
-		carwidth = 0
-	end
-
-	return UVEstablishVectorsnavmesh( startArea, goalArea, carwidth )
-end
-
-function UVEstablishVectorsnavmesh( start, goal, carwidth )
-	if ( not IsValid( start ) or not IsValid( goal ) ) then return nil end
-	if ( start == goal ) then return true end
-	
-	local directDistance = start:GetCenter():Distance( goal:GetCenter() )
-	if directDistance > 1000000 then
-		return false
-	end
-	
-	start:ClearSearchLists()
-	start:AddToOpenList()
-	
-	local cameFrom = {}
-	local heuristicCache = {}
-	
-	start:SetCostSoFar( 0 )
-
-	local initialHeuristic = UVheuristic_cost_estimate(start, goal)
-	heuristicCache[start:GetID() .. "_" .. goal:GetID()] = initialHeuristic
-	
-	start:SetTotalCost( initialHeuristic )
-	start:UpdateOnOpenList()
-
-	local i = 0
-	local maxIterations = 5000
-	local startTime = SysTime()
-	local maxTime = 0.016
-	
-	while ( not start:IsOpenListEmpty() ) do
-		if SysTime() - startTime > maxTime then
-			return false
-		end
-		
-		i = i + 1
-		local current = start:PopOpenList()
-		
-		if ( current == goal or i > maxIterations ) then
-			return table.Reverse( UVreconstruct_path( cameFrom, current ) )
-		end
-		
-		current:AddToClosedList()
-		
-		if current:GetCostSoFar() > directDistance * 3 then
-			return false
-		end
-		
-		for k, neighbor in pairs( current:GetAdjacentAreas() ) do
-			--print(current:ComputeAdjacentConnectionHeightChange(neighbor), neighbor:IsUnderwater())
-			if ( neighbor:IsUnderwater() or 
-			current:ComputeAdjacentConnectionHeightChange(neighbor) > 1 ) then
-				continue
-			end
-
-			-- if carwidth and carwidth > 0 then
-			-- 	local areaWidth = neighbor:GetSizeX()
-			-- 	if areaWidth < carwidth then
-			-- 		continue
-			-- 	end
-			-- end
-			
-			local cacheKey = neighbor:GetID() .. "_" .. goal:GetID()
-			local neighborHeuristic = heuristicCache[cacheKey]
-			if not neighborHeuristic then
-				neighborHeuristic = UVheuristic_cost_estimate( neighbor, goal )
-				heuristicCache[cacheKey] = neighborHeuristic
-			end
-			
-			local newCostSoFar = current:GetCostSoFar() + UVheuristic_cost_estimate( current, neighbor )
-			
-			if ( ( neighbor:IsOpen() or neighbor:IsClosed() ) ) then
-				continue
-			end
-			
-			neighbor:SetCostSoFar( newCostSoFar )
-			neighbor:SetTotalCost( newCostSoFar + neighborHeuristic )
-			
-			if ( neighbor:IsClosed() ) then
-				neighbor:RemoveFromClosedList()
-			end
-			
-			if ( neighbor:IsOpen() ) then
-				neighbor:UpdateOnOpenList()
-			else
-				neighbor:AddToOpenList()
-			end
-			
-			cameFrom[neighbor:GetID()] = current:GetID()
-		end
-	end
-
-	return false
-end
-
-function UVheuristic_cost_estimate( start, goal )
-	return start:GetCenter():Distance( goal:GetCenter() )
-end
-
-function UVreconstruct_path( cameFrom, current )
-	local total_path = { current }
-	
-	current = current:GetID()
-	local maxPathLength = 1000
-	local pathLength = 0
-	
-	while ( cameFrom[ current ] and pathLength < maxPathLength ) do
-		pathLength = pathLength + 1
-		current = cameFrom[ current ]
-		table.insert( total_path, navmesh.GetNavAreaByID( current ) )
-	end
-	
-	-- If we hit the max length, something went wrong
-	if pathLength >= maxPathLength then
-		return false
-	end
-
-	--print(#total_path)
-	
-	return total_path
-end
+local developerConVar = GetConVar( "developer" )
+function UVDebugDraw() return developerConVar:GetInt() > 0 end
 
 function UVdrawThePath( path, time )
 	local prevArea
@@ -1124,6 +995,30 @@ function UVStraightToWaypoint(origin, waypoint)
 	return tobool(tr)
 end
 
+local SIGHT_CHECK_INTERVAL = 0.5
+local sightChecks = setmetatable({}, {__mode = "k"})
+
+local function UVCanSeeTarget( unit, target )
+	if unit.wrecked then return end
+
+	local checks = sightChecks[unit] if not checks then
+		checks = setmetatable( {}, {__mode = "k"} )
+		sightChecks[unit] = checks
+	end
+
+	local check = checks[target] if not check then
+		check = {nextCheck = 0}
+		checks[target] = check
+	end
+
+	local now = CurTime() if now >= check.nextCheck then
+		check.nextCheck = now + SIGHT_CHECK_INTERVAL * math.Rand(0.8, 1.2)
+		check.visible = UVVisualOnTarget( unit, target )
+	end
+
+	return check.visible
+end
+
 function UVDetectEnemy(unit, target, ischopper)
 	if not unit or not target then return end
 	local vScope = UVGetScope(target)
@@ -1134,7 +1029,7 @@ function UVDetectEnemy(unit, target, ischopper)
 	local range = ishiding and 6250000 or 25000000
 	local buildupRate = ishiding and 50 or 100
 
-	if UVJammerDeployed then
+	if UVIsEntityJammed(target) then
 		buildupRate = buildupRate / 2
 	end
 
@@ -1142,7 +1037,7 @@ function UVDetectEnemy(unit, target, ischopper)
 		range = ishiding and 25000000 or 100000000
 	end
 
-    if UVVisualOnTarget( unit, target ) then
+    if UVCanSeeTarget( unit, target ) then
 		unit.lastdetected = CurTime()
 
 		if UVTargeting and (vScope.InPursuit or vScope.IsBeingPulledOver) and not vScope.EnemyEscaping then 
@@ -1763,7 +1658,7 @@ hook.Add("simfphysPhysicsCollide", "UVCollisionSimfphys", function(car, coldata,
 end)
 
 hook.Add("OnEntityCreated", "UVCollisionJeep", function(vehicle)
-	if not vehicle:GetClass() == "prop_vehicle_jeep" then return end
+	if vehicle:GetClass() ~= "prop_vehicle_jeep" then return end
 	vehicle:AddCallback("PhysicsCollide", function(car, coldata)
 		if not IsValid(car) or car:GetClass() ~= "prop_vehicle_jeep" then return end
 
@@ -2573,6 +2468,9 @@ function UVGiveRacerPursuitTech(vehicle)
 					if slot == 1 then
 						upgraded = vehicle.UVForcedPursuitTechSlot1Upgraded
 					end
+					if upgraded == nil then
+						upgraded = math.random(1, 100) <= math.Clamp(RacerPursuitTechUpgradedChance:GetInt(), 0, 100)
+					end
 					UVAddPursuitTech(vehicle, selectedTech, slot, nil, nil, upgraded)
 				end
 			end
@@ -2580,7 +2478,8 @@ function UVGiveRacerPursuitTech(vehicle)
 			for slot = 1, 2 do
 				local selectedTech = pttable[math.random(#pttable)]
 				table.remove(pttable, table.KeyFromValue(pttable, selectedTech))
-				UVAddPursuitTech(vehicle, selectedTech, slot, nil, nil, nil)
+				local upgraded = math.random(1, 100) <= math.Clamp(RacerPursuitTechUpgradedChance:GetInt(), 0, 100)
+				UVAddPursuitTech(vehicle, selectedTech, slot, nil, nil, upgraded)
 			end
 		end
 		
@@ -3655,13 +3554,9 @@ function UVBustEnemy(self, enemy, finearrest)
 		UVPlayerWreck(enemy)
 
 		timer.Simple(timeacknowledge, function()
-			if Chatter:GetBool() and IsValid(self) then
-				if not self.UVAir then
-					UVChatterArrestAcknowledge(self)
-				else
-					UVChatterArrestAcknowledge(self)
-				end
-			end
+			if UV_GetInPursuitCount() > 0 then return end
+			if Chatter:GetBool() then UVChatterArrestAcknowledge() end
+			UV_DespawnVehicles()
 		end)
 		enemyScope.EnemyBusted = true
 		timer.Simple(1, function()
@@ -3796,6 +3691,12 @@ function UVBustEnemy(self, enemy, finearrest)
 		for k, car in pairs(UVGetPlayerCops(true)) do
 			UVSetELS(false, car)
 			UVSetELSSound(false, car)
+		end
+	end
+
+	for _, v in pairs( UVUnitVehicles ) do
+		if v.grapplerentity == enemy then
+			UVDeactivateGrappler( v, true )
 		end
 	end
 
@@ -4070,12 +3971,12 @@ function UVCheckIfBeingBusted(enemy)
 
 	if enemy.hasreset and penalized then
 		velocity = 0
-		mindistance = mindistance * 2
+		mindistance = mindistance * 10
 	end
 
 	local scope = UVGetScope(enemy)
 	
-	if not enemy.uvbusted and btimeout and btimeout > 0 and velocity < _LocalUVBustSpeed and not scope.EnemyEscaping and (scope.InPursuit or scope.IsBeingPulledOver) and
+	if not enemy.uvbusted and not enemy.aicontrolled and btimeout and btimeout > 0 and velocity < _LocalUVBustSpeed and not scope.EnemyEscaping and (scope.InPursuit or scope.IsBeingPulledOver) and
 	(closestdistancetounit < mindistance or closestunit.CloseToTarget) then
 		if not enemy.UVHUDBusting and not enemy.UVHUDBustingDelayed then
 			enemy.UVHUDBusting = true
@@ -4585,43 +4486,29 @@ function UVGetNearestVisibleWaypoint(pos, filter)
     return waypoint, waypointID
 end
 
-function UVNavigateDVWaypointOptimized( self, vectors )
-	if not dvd or not dvd.Waypoints or next( dvd.Waypoints ) == nil then
-		self.NavigateBlind = true
-		return
-	end
+function UVNavigateRoadNetwork(self, vectors)
+	if not UVRoad_HasNetwork() then return false end
+	if not IsValid(self.v) or not UVRoad_FindPath then return false end
 
 	local startPos = self.v:WorldSpaceCenter()
-	local endPos = isvector( vectors ) and vectors or (istable( vectors ) and vectors[1] or startPos)
-	local maxWaypoints = 4
-	local minStepSq = 625 
-	local route = {}
-	local lastAdded = nil
-	local viewOrigin = startPos
+	local goal = isvector(vectors) and vectors or startPos
 
-	for i = 0, maxWaypoints - 1 do
-		local t = ( maxWaypoints > 1 ) and ( i / (maxWaypoints - 1) ) or 0
-		local samplePos = startPos + ( endPos - startPos ) * t
-		local wp = dvd.GetNearestWaypoint( samplePos )
-		if wp and wp.Target then
-			local v = wp.Target
-			if ( lastAdded == nil or v:DistToSqr( lastAdded ) > minStepSq ) then
-				table.insert( route, v )
-				lastAdded = v
-				viewOrigin = v
-			end
-		end
-	end
-	if next( route ) == nil then
-		return
-	end
+	local points, widths, ids = UVRoad_FindPath(startPos, goal, self.v)
+	if not points or #points < 1 then return false end
 
-	self.tableroutetoenemy = route
-	if isfunction(self.RecordNavigationPath) then
-		self:RecordNavigationPath(vectors)
-	end
-	self.PathMode = "dv"
-	return self.tableroutetoenemy
+	self.tableroutetoenemy = points
+	self.PathRoadWidths = widths
+	self.PathRoadNodeIDs = ids
+
+	local chunk = self.v.CHUNK_OFFSET
+	self.PathRoadChunkKey = chunk and (chunk.x .. "|" .. chunk.y .. "|" .. chunk.z) or ""
+
+	if isfunction(self.RecordNavigationPath) then self:RecordNavigationPath(goal) end
+
+	self.PathMode = "road"
+	self.NavigateBlind = nil
+	
+	return true
 end
 
 function UVNavigateDVWaypoint(self, vectors, full)
@@ -4691,52 +4578,23 @@ function UVNavigateDVWaypoint(self, vectors, full)
 	end
 end
 
-function UVNavigateNavmesh(self, vectors)
-	-- THIS IS THE CAUSE OF THE FUCKING LAG PROBLEMS WHEN CAR TAKES OFF!!!
-	--print("UVNavigateNavmesh")
-	if IsValid(self.v) and isfunction(self.IsNavigationGrounded) and not self:IsNavigationGrounded() then
-		return false
-	end
-
-	local CNavAreaFromSelfToEnemy = UVRequestVectorsnavmesh(self.v:WorldSpaceCenter(), vectors, self.v.width)
-	--print(type(CNavAreaFromSelfToEnemy), (type(CNavAreaFromSelfToEnemy) == "table" and #CNavAreaFromSelfToEnemy))
-	-- WHEN YOU ARE MID AIR, IT CAN TAKE TOO LONG TO GET THE ROUTE AND IT WILL LAG THE GAME!!! THEN IT RETURNS FALSE!!!
-	-- KILL IT!!
-	
-	if istable(CNavAreaFromSelfToEnemy) then --Get the route
-		self.tableroutetoenemy = {}
-		local closestpoint = self.v:WorldSpaceCenter()
-		for k, v in pairs(CNavAreaFromSelfToEnemy) do
-			table.insert(self.tableroutetoenemy, v:GetClosestPointOnArea(closestpoint))
-			closestpoint = v:GetCenter()
-		end
-		if isfunction(self.RecordNavigationPath) then
-			self:RecordNavigationPath(vectors)
-		end
-		self.PathMode = "navmesh"
-		return self.tableroutetoenemy
-	else
-		self.NavigateBlind = true
-		return --Unable to get route
-	end
-end
-
 local function GetClosestWheel(pos, wheeltable)
-	if not pos or wheeltable then return end
+	if not pos or not wheeltable then return end
 
-    local closestWheel = nil
-    local mindist = math.huge
-        
-    for _, wheel in pairs(wheeltable) do
-        
-        local dist = wheel:GetPos():DistToSqr(pos)
-        if (dist < mindist) then
-            mindist = dist
-            closestwheel = wheel
-        end
-    end
-    
-    return closestwheel
+	local closestwheel = nil
+	local mindist = math.huge
+
+	for _, wheel in pairs(wheeltable) do
+		if not IsValid(wheel) then continue end
+
+		local dist = wheel:GetPos():DistToSqr(pos)
+		if dist < mindist then
+			mindist = dist
+			closestwheel = wheel
+		end
+	end
+
+	return closestwheel
 end
 
 function UVDetachWheels(vehicle, location)
@@ -4916,6 +4774,35 @@ function UVCFEligibleToUse(NPC)
 	return (vehicle.RacerVehicle and UseNitrousRacer:GetBool()) or (vehicle.UnitVehicle and not vehicle.roadblocking and UseNitrousUnit:GetBool())
 end
 
+function UVCFUnitShouldUseNitrous( NPC, visualOnEnemy, dist, selfSpeed, enemySpeed, suspectAhead )
+	if not IsValid( NPC ) or not IsValid( NPC.v ) or not UVCFEligibleToUse( NPC ) then return false end
+
+	local car = NPC.v
+	local enemy = NPC.e
+	if not car.UnitVehicle or not IsValid( enemy ) or not NPC.chasing then
+		NPC.__nitrousCatchingUp = nil return false
+	end
+
+	if enemySpeed < 102400 then
+		NPC.__nitrousCatchingUp = nil
+		return false
+	end
+
+	local lostVisual = not visualOnEnemy
+	local tooFar = NPC.toofar or dist > 6250000
+	local slower = selfSpeed + 2500 < enemySpeed
+
+	local fallingBehind
+	if NPC.__nitrousCatchingUp then
+		fallingBehind = ( suspectAhead or lostVisual or tooFar ) and ( slower or dist > 640000 or lostVisual )
+	else
+		fallingBehind = ( suspectAhead and ( slower or tooFar ) ) or ( lostVisual and dist > 1440000 )
+	end
+
+	NPC.__nitrousCatchingUp = fallingBehind or nil
+	return fallingBehind and true or false
+end
+
 local function UVCFActivateNitrous(NPC, seconds)
 	NPC.usenitrous = true 
 	timer.Simple(seconds, function()
@@ -4959,15 +4846,18 @@ function UVCFInitialize(NPC)
 			return
 		end
 
-		local amount = car:GetNWFloat( 'NitrousAmount' )
-		if amount >= NPC.preferrednitrousamount and UVCFEligibleToUse(NPC) then
-			local seconds = math.random(1,5)
-			UVCFActivateNitrous(NPC, seconds)
-		end
+		-- Units decide nitrous from chase state in their drive loop.
+		if car.RacerVehicle then
+			local amount = car:GetNWFloat( 'NitrousAmount' )
+			if amount >= NPC.preferrednitrousamount and UVCFEligibleToUse(NPC) then
+				local seconds = math.random(1,5)
+				UVCFActivateNitrous(NPC, seconds)
+			end
 
-		local chance = math.random(1,60)
-		if chance == 1 then
-			NPC.preferrednitrousamount = NPC.preferrednitroustable[ math.random( 1, #NPC.preferrednitroustable ) ]
+			local chance = math.random(1,60)
+			if chance == 1 then
+				NPC.preferrednitrousamount = NPC.preferrednitroustable[ math.random( 1, #NPC.preferrednitroustable ) ]
+			end
 		end
 	end)
 

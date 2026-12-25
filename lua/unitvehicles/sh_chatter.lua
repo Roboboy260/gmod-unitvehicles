@@ -125,9 +125,7 @@ Wrecker: Tow truck
 if SERVER then
 	UVClassName = {"POLICE"}
 	
-	file.AsyncRead('data_static/chatter.json', 'GAME', function( _, _, status, data )
-		_uvchatterarray = util.JSONToTable(data)
-	end, true)
+	
 	
 	--Spam check--
 	
@@ -296,7 +294,7 @@ if SERVER then
 		local unitVoiceProfile = GetUnitVoiceProfile(self, isDispatch, false)
 		local miscVoiceProfile = GetUnitVoiceProfile(self, isDispatch, true)
 		
-		if UVJammerDeployed then
+		if UVIsEntityJammed(self) then
 			local staticFiles = CachedFileFind("sound/chatter2/" .. miscVoiceProfile .. "/misc/static/*", "GAME")
 			if next(staticFiles) == nil then return 5 end
 			
@@ -1066,9 +1064,8 @@ if SERVER then
 		return time == 0 and 5 or time
 	end
 	
-	function UVChatterArrestAcknowledge(self)
-		if UV_GetInPursuitCount() > 0 then return end
-		return UVSoundChatter(self, self.voice, "arrestacknowledge", 1, "DISPATCH")
+	function UVChatterArrestAcknowledge()
+		return UVSoundChatter(Entity(1), 1, "arrestacknowledge", 1, "DISPATCH")
 	end
 
 	function UVChatterFineArrest(self)
@@ -1531,7 +1528,11 @@ if SERVER then
 	end
 	
 	function UVChatterInitialize(self)
-		return UVSoundChatter(self, self.voice, "initialize")
+		if math.random(1, 2) == 1 then
+			return UVSoundChatter(self, self.voice, "initialize")
+		else
+			return UVSoundChatter(self, self.voice, "airinitialize", 1, "DISPATCH")
+		end
 	end
 	
 	function UVChatterDisengaging(self)

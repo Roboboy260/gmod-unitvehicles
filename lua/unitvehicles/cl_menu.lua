@@ -4,7 +4,7 @@ UVMenu.CustomizeHUD = UVMenu.CustomizeHUD or {}
 UVMenu.CustomizeSpeedo = UVMenu.CustomizeSpeedo or {}
 
 -- Current Version -- Change this whenever a new update is releasing!
-UV.CurVersion = "1.9.0" --MAJOR.MINOR.PATCH
+UV.CurVersion = "1.10.0" --MAJOR.MINOR.PATCH
 
 -- Credits List
 UV.Credits = {
@@ -439,7 +439,7 @@ UVMenu.Main = function()
 					UVMenu.OpenMenu(UVMenu.RaceManager) -- Race Manager
 				end,
 			},
-			
+
 			{ TabName = "uv.pm", Icon = "unitvehicles/icons/milestone_911.png", -- Pursuit Manager
 				{ type = "button", text = "uv.pm.spawnas", desc = "uv.pm.spawnas.desc", convar = "uv_spawn_as_unit", prompts = {"uv.prompt.open.menu"}, func = 
 				function(self2)
@@ -501,7 +501,11 @@ UVMenu.Main = function()
 				{ type = "bool", text = "uv.airacer.override", desc = "uv.airacer.override.desc", convar = "unitvehicle_racer_assignracers", sv = true },
 				{ type = "vehicleoverride", text = "uv.airacer.overridelist", desc = "uv.airacer.overridelist.desc", convar = "unitvehicle_racer_racers", sv = true, parentconvar = "unitvehicle_racer_assignracers" },
 			
-				{ type = "drivermodel", text = "uv.ailogic.drivermodel", convar = "unitvehicle_racer_drivermodel", sv = true }
+				{ type = "drivermodel", text = "uv.ailogic.drivermodel", convar = "unitvehicle_racer_drivermodel", sv = true },
+				{ type = "label", text = "Heat Level Range", sv = true },
+				{ type = "slider", text = "Minimum Heat Level", convar = "unitvehicle_racer_minheat", min = 1, max = MAX_HEAT_LEVEL, decimals = 0, sv = true },
+				{ type = "slider", text = "Maximum Heat Level", convar = "unitvehicle_racer_maxheat", min = 1, max = MAX_HEAT_LEVEL, decimals = 0, sv = true },
+				{ type = "presets", preset = "uvracermanager" }
 			},
 			
 			{ TabName = "uv.tm", Icon = "unitvehicles/icons_settings/gameplay.png", sv = true, -- Traffic Manager
@@ -559,10 +563,11 @@ UVMenu.Settings = function()
 	local addonTabRows = {}
 
 	-- Add third-party addon blocks
-	if UVMenu.AddonEntries and #UVMenu.AddonEntries > 0 then
-		for _, block in ipairs(UVMenu.AddonEntries) do
+	if UVMenu.AddonEntries['regular'] then
+		for name, block in pairs(UVMenu.AddonEntries['regular']) do
 			-- Optional visual separator
-			table.insert(addonTabRows, { type = "spacer" })
+			if type( name ) == "number" then name = "Addon " .. name end
+			table.insert(addonTabRows, { type = "label", text = name })
 
 			for _, row in ipairs(block) do
 				table.insert(addonTabRows, row)
@@ -632,6 +637,7 @@ UVMenu.Settings = function()
 				},
 				{ type = "slider", text = "uv.ui.deadzone", desc = "uv.ui.deadzone.desc", convar = "unitvehicle_hud_deadzone", min = 0, max = 500, decimals = 0 },
 				{ type = "slider", text = "uv.ui.scale", desc = "uv.ui.scale.desc", convar = "unitvehicle_hud_scale", min = 0.1, max = 1, decimals = 2 },
+				{ type = "bool", text = "uv.ui.ultrawideedges", desc = "uv.ui.ultrawideedges.desc", convar = "unitvehicle_hud_ultrawide_edges" },
 				
 				{ type = "label", text = "uv.pursuit" },
 				{ type = "bool", text = "uv.ui.policescanner", desc = "uv.ui.policescanner.desc", convar = "unitvehicle_policescanner" },
@@ -746,6 +752,10 @@ UVMenu.Settings = function()
 				{ type = "slider", text = "uv.pursuit.bustedtime", desc = "uv.pursuit.bustedtime.desc", convar = "unitvehicle_bustedtimer", min = 0, max = 10, decimals = 1, sv = true },
 				{ type = "slider", text = "uv.pursuit.respawntime", desc = "uv.pursuit.respawntime.desc", convar = "unitvehicle_spawncooldown", min = 0, max = 120, decimals = 0, sv = true },
 				{ type = "slider", text = "uv.pursuit.spikeduration", desc = "uv.pursuit.spikeduration.desc", convar = "unitvehicle_spikestripduration", min = 0, max = 120, decimals = 0, sv = true },
+				{ type = "label", text = "uv.pursuit.reset", sv = true },
+				{ type = "slider", text = "uv.pursuit.resettime", desc = "uv.pursuit.resettime.desc", convar = "unitvehicle_resettime", min = 0, max = 30, decimals = 1, sv = true },
+				{ type = "bool", text = "uv.pursuit.reset.allowbusted", desc = "uv.pursuit.reset.allowbusted.desc", convar = "unitvehicle_reset_allowbusted", sv = true },
+				{ type = "bool", text = "uv.pursuit.reset.requirestationary", desc = "uv.pursuit.reset.requirestationary.desc", convar = "unitvehicle_reset_requirestationary", sv = true },
 				
 				{ type = "label", text = "uv.pursuit.roadblocks", sv = true },
 				{ type = "slider", text = "uv.pursuit.roadblocks.maxnr", desc = "uv.pursuit.roadblocks.maxnr.desc", convar = "unitvehicle_roadblock_maxrb", min = 0, max = 10, sv = true },
@@ -760,6 +770,7 @@ UVMenu.Settings = function()
 			{ TabName = "uv.ptech", Icon = "unitvehicles/icons_carbon/wingman_target.png", sv = true,
 				{ type = "label", text = "uv.settings.general", sv = true },
 				{ type = "bool", text = "uv.ptech.racer", desc = "uv.ptech.racer.desc", convar = "unitvehicle_racerpursuittech", sv = true },
+				{ type = "slider", text = "uv.ptech.racer.upgradedchance", desc = "uv.ptech.racer.upgradedchance.desc", convar = "unitvehicle_racerpursuittechupgradedchance", min = 0, max = 100, decimals = 0, requireparentconvar = "unitvehicle_racerpursuittech", sv = true },
 				{ type = "bool", text = "uv.ptech.friendlyfire", desc = "uv.ptech.friendlyfire.desc", convar = "unitvehicle_racerfriendlyfire", sv = true },
 				{ type = "bool", text = "uv.ptech.roadblockfriendlyfire", desc = "uv.ptech.roadblockfriendlyfire.desc", convar = "unitvehicle_spikestriproadblockfriendlyfire", sv = true },
 			},
@@ -828,10 +839,10 @@ UVMenu.Settings = function()
 				{ type = "bool", text = "uv.ailogic.disengageonheatchange", desc = "uv.ailogic.disengageonheatchange.desc", convar = "unitvehicle_disengageonheatchange", sv = true },
 
 				{ type = "label", text = "uv.ainav", sv = true },
-				{ type = "bool", text = "uv.ainav.pathfind", desc = "uv.ainav.pathfind.desc", convar = "unitvehicle_pathfinding", sv = true },
-				{ type = "bool", text = "uv.ainav.dvpriority", desc = "uv.ainav.dvpriority.desc", convar = "unitvehicle_dvwaypointspriority", sv = true },
-				{ type = "bool", text = "uv.ainav.dvnavoptimized", desc = "uv.ainav.dvnavoptimized.desc", convar = "unitvehicle_dvnavioptimized", sv = true },
-				{ type = "bool", text = "uv.ainav.dvdistancebased", desc = "uv.ainav.dvdistancebased.desc", convar = "unitvehicle_dvwaypointsdistancebased", sv = true },
+				{ type = "bool", text = "uv.ainav.pursuitdistribute", desc = "uv.ainav.pursuitdistribute.desc", convar = "unitvehicle_pursuitdistribute", sv = true },
+				{ type = "bool", text = "uv.ainav.pathturnbraking", desc = "uv.ainav.pathturnbraking.desc", convar = "unitvehicle_pathturnbraking", sv = true },
+				{ type = "slider", text = "uv.ainav.pathturnlookahead", desc = "uv.ainav.pathturnlookahead.desc", convar = "unitvehicle_pathturnlookahead", min = 0, max = 8000, decimals = 0, sv = true, requireparentconvar = "unitvehicle_pathturnbraking" },
+				{ type = "slider", text = "uv.ainav.pathturnaggressiveness", desc = "uv.ainav.pathturnaggressiveness.desc", convar = "unitvehicle_pathturnaggressiveness", min = 0, max = 2, decimals = 2, sv = true, requireparentconvar = "unitvehicle_pathturnbraking" },
 			},
 
 			{ TabName = "uv.uvset.title", Icon = "unitvehicles/icons/milestone_outrun_races_won.png", sv = true,
@@ -985,6 +996,61 @@ end
 
 ------- [ Race Manager ] -------
 UVMenu.RaceManager = function()
+	local noSpawns = #ents.FindByClass( "uvrace_spawn" ) == 0
+
+	-- for event addons
+	local customRows = {}
+	for addonName, addonRows in pairs( UVMenu.AddonEntries['event'] or {} ) do
+		table.Add( customRows, addonRows )
+	end
+
+	local tab = { TabName = "uv.rm",
+		-- No track loaded, display the 'Standard', 'Multiplayer' (excl. in SP) and 'CS' buttons
+		{ type = "button", text = "#uv.rm.standard", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) == 0 end,
+			func = function(self2) UVMenu.OpenMenu(UVMenu.RaceManagerTrackSelect, true) end
+		},
+	
+		-- Track loaded, race not started
+		{ type = "button", text = "uv.rm.startrace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
+			func = function(self2) UVMenu.OpenMenu(UVMenu.RaceManagerStartRace, true) end
+		},
+		{ type = "button", text = "uv.rm.sendinvite", sv = true, convar = "uvrace_startinvite", playsfx = "confirm", prompts = {"uv.prompt.confirm"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
+		},
+		{ type = "button", text = "uv.rm.changerace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
+			func = function(self2) RunConsoleCommand("uvrace_queryimport") end
+		},
+		{ type = "button", text = "uv.rm.cancelrace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.confirm"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
+			func = function(self2) RunConsoleCommand("uvrace_stop") UVMenu.OpenMenu(UVMenu.RaceManager) end
+		},
+		
+		-- Race active
+		{ type = "button", text = "uv.rm.stoprace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.confirm"},
+			cond = function() return UVRaceStarting or UVHUDDisplayRacing end,
+			func = function(self2) RunConsoleCommand("uvrace_stop") UVMenu.OpenMenu(UVMenu.RaceManager) end
+		},
+	
+		-- Always active
+		{ type = "button", text = "uv.rm.options", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
+			cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
+			func = function(self2) UVMenu.OpenMenu(UVMenu.RaceManagerSettings, true) end
+		},
+	}
+
+	if #customRows > 0 then 
+		for _, row in ipairs( customRows ) do
+			table.insert( tab, row )
+		end
+	end
+
+	table.insert(tab, { type = "button", text = "uv.back", sv = true, playsfx = "clickback", prompts = {"uv.prompt.return"},
+		func = function(self2) UVMenu.OpenMenu(UVMenu.Main) end
+	})
+
 	UVMenu.CurrentMenu = UVMenu:Open({
 		Name = " ",
 		Width  = UV.ScaleW(580),
@@ -992,44 +1058,7 @@ UVMenu.RaceManager = function()
 		DynamicHeight = true,
 		UnfocusClose = true,
 		Tabs = {
-			{ TabName = "uv.rm",
-				-- No track loaded, none active
-				{ type = "button", text = "uv.rm.loadrace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
-					cond = function() return #ents.FindByClass( "uvrace_spawn" ) == 0 end,
-					func = function(self2) RunConsoleCommand("uvrace_queryimport") end
-				},
-				
-				-- Track loaded, race not started
-				{ type = "button", text = "uv.rm.startrace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
-					cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
-					func = function(self2) UVMenu.OpenMenu(UVMenu.RaceManagerStartRace, true) end
-				},
-				{ type = "button", text = "uv.rm.sendinvite", sv = true, convar = "uvrace_startinvite", playsfx = "confirm", prompts = {"uv.prompt.confirm"},
-					cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
-				},
-				{ type = "button", text = "uv.rm.changerace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
-					cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
-					func = function(self2) RunConsoleCommand("uvrace_queryimport") end
-				},
-				{ type = "button", text = "uv.rm.cancelrace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.confirm"},
-					cond = function() return #ents.FindByClass( "uvrace_spawn" ) > 0 and not (UVRaceStarting or UVHUDDisplayRacing) end,
-					func = function(self2) RunConsoleCommand("uvrace_stop") UVMenu.OpenMenu(UVMenu.RaceManager) end
-				},
-				
-				-- Race active
-				{ type = "button", text = "uv.rm.stoprace", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.confirm"},
-					cond = function() return UVRaceStarting or UVHUDDisplayRacing end,
-					func = function(self2) RunConsoleCommand("uvrace_stop") UVMenu.OpenMenu(UVMenu.RaceManager) end
-				},
-
-				-- Always active
-				{ type = "button", text = "uv.rm.options", sv = true, playsfx = "clickopen", prompts = {"uv.prompt.open.menu"},
-					func = function(self2) UVMenu.OpenMenu(UVMenu.RaceManagerSettings, true) end
-				},
-				{ type = "button", text = "uv.back", sv = true, playsfx = "clickback", prompts = {"uv.prompt.return"},
-					func = function(self2) UVMenu.OpenMenu(UVMenu.Main) end
-				},
-			}
+			tab
 		}
 	})
 end
@@ -1061,7 +1090,7 @@ UVMenu.RaceManagerSettings = function()
 
 				
 				{ type = "label", text = "uv.settings.general" },
-				{ type = "slider", text = "uv.rm.options.laps", desc = "uv.rm.options.laps.desc", convar = "unitvehicle_racelaps", min = 1, max = 99, decimals = 0, sv = true },
+				{ type = "slider", text = "uv.rm.options.laps", desc = "uv.rm.options.laps.desc", convar = "unitvehicle_racelaps", min = 1, max = 99, decimals = 0, sv = true, cond = function() return GetConVar("unitvehicle_racetype"):GetString() ~= "knockout" end },
 				{ type = "slider", text = "uv.rm.options.dnftimer", desc = "uv.rm.options.dnftimer.desc", convar = "unitvehicle_racednftimer", min = 0, max = 90, decimals = 0, sv = true },
 				{ type = "bool", text = "uv.rm.options.visiblecheckpoints", desc = "uv.rm.options.visiblecheckpoints.desc", convar = "unitvehicle_racevisiblecheckpoints", sv = true },
 				{ type = "slider", text = "uv.rm.options.pursuitstart", desc = "uv.rm.options.pursuitstart.desc", convar = "unitvehicle_racepursuitstart", min = 0, max = 90, decimals = 0, sv = true },
@@ -1452,9 +1481,17 @@ local function BuildPatchNoteTabs()
     end
 
     -- Sort versions (newest first)
-    table.sort(versions, function(a, b)
-        return a > b
-    end)
+	table.sort(versions, function(a, b)
+		local a1, a2, a3 = string.match(a, "(%d+)%.(%d+)%.(%d+)")
+		local b1, b2, b3 = string.match(b, "(%d+)%.(%d+)%.(%d+)")
+
+		a1, a2, a3 = tonumber(a1), tonumber(a2), tonumber(a3)
+		b1, b2, b3 = tonumber(b1), tonumber(b2), tonumber(b3)
+
+		if a1 ~= b1 then return a1 > b1 end
+		if a2 ~= b2 then return a2 > b2 end
+		return a3 > b3
+	end)
 
     -- Build tabs
 	for _, version in ipairs(versions) do
@@ -1806,7 +1843,7 @@ UVMenu.FirstTimeSetupRacing = function()
 				{ type = "infosimple", text = "uv.ft.racing.desc" },
 				{ type = "info", text = "uv.ft.racing.desc2" },
 				{ type = "label", text = "uv.rm.options" },
-				{ type = "slider", text = "uv.rm.options.laps", desc = "uv.rm.options.laps.desc", convar = "unitvehicle_racelaps", min = 1, max = 99, decimals = 0, sv = true },
+				{ type = "slider", text = "uv.rm.options.laps", desc = "uv.rm.options.laps.desc", convar = "unitvehicle_racelaps", min = 1, max = 99, decimals = 0, sv = true, cond = function() return GetConVar("unitvehicle_racetype"):GetString() ~= "knockout" end },
 				{ type = "slider", text = "uv.rm.options.dnftimer", desc = "uv.rm.options.dnftimer.desc", convar = "unitvehicle_racednftimer", min = 0, max = 90, decimals = 0, sv = true },
 				{ type = "label", text = "uv.pursuit" },
 				{ type = "slider", text = "uv.rm.options.pursuitstart", desc = "uv.rm.options.pursuitstart.desc", convar = "unitvehicle_racepursuitstart", min = 0, max = 90, decimals = 0, sv = true },

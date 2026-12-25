@@ -71,7 +71,7 @@ local function mostwanted_speedometer( ... )
 	elseif gear == 0 then gearText = "N" end
 
 	local speedopos = {
-		x = UV_UI.XScaled( w * GetConVar("uvspeedo_mostwanted_x"):GetString() ),
+		x = UV_UI.XFree( w * GetConVar("uvspeedo_mostwanted_x"):GetString() ),
 		y = UV_UI.Y( h * GetConVar("uvspeedo_mostwanted_y"):GetString() ),
 	}
 
@@ -142,10 +142,10 @@ local function mostwanted_speedometer( ... )
 			local nitrocol = nitrous <= 0 and speedocol.extraoff or speedocol.nitrous
 			
 			surface.SetDrawColor(nitrocol)
-			surface.SetMaterial(Material("unitvehicles/speedometers/mw/n20_icon.png"))
+			surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw/n20_icon.png"))
 			surface.DrawTexturedRectRotated( speedopos.x - (w * 0.08), speedopos.y + (w * 0.08), (w * 0.03), (w * 0.03), 0 )
 			
-			surface.SetMaterial(Material("unitvehicles/speedometers/mw/shift_up_icon.png"))
+			surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw/shift_up_icon.png"))
 			surface.DrawTexturedRectRotated( speedopos.x - (w * 0.065), speedopos.y + (w * 0.075), (w * 0.01), (w * 0.01), -45 )
 		end
 
@@ -157,20 +157,20 @@ local function mostwanted_speedometer( ... )
 			local spbcol = speedbreaker <= 0 and speedocol.extraoff or speedocol.speedbr
 			
 			surface.SetDrawColor(spbcol)
-			surface.SetMaterial(Material("unitvehicles/speedometers/mw/persuit_icon.png"))
+			surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw/persuit_icon.png"))
 			surface.DrawTexturedRectRotated( speedopos.x + (w * 0.08), speedopos.y - (w * 0.08), (w * 0.03), (w * 0.03), 0 )
 			
-			surface.SetMaterial(Material("unitvehicles/speedometers/mw/shift_up_icon.png"))
+			surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw/shift_up_icon.png"))
 			surface.DrawTexturedRectRotated( speedopos.x + (w * 0.065), speedopos.y - (w * 0.075), (w * 0.01), (w * 0.01), 135 )
 		end
 	end
 
 	-- [[ Speedometer 00 ]] --
-	surface.SetMaterial(Material("unitvehicles/speedometers/mw00/tach_fill_" .. cvs.gaugetype .. ".png", "mips smooth")) -- Background
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw00/tach_fill_" .. cvs.gaugetype .. ".png", "mips smooth")) -- Background
 	surface.SetDrawColor(speedocol.gauge)
 	surface.DrawTexturedRectRotated( speedopos.x, speedopos.y, (w * 0.175), (w * 0.175), 0 )
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/mw00/10000_lines_" .. cvs.gaugetype .. ".png")) -- BG Filler
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw00/10000_lines_" .. cvs.gaugetype .. ".png")) -- BG Filler
 	surface.SetDrawColor(speedocol.lettering)
 	surface.DrawTexturedRectRotated( speedopos.x, speedopos.y - (w * 0.001), (w * 0.17), (w * 0.17), 0 )
 
@@ -182,7 +182,7 @@ local function mostwanted_speedometer( ... )
 	DrawMeter( speedopos.x, speedopos.y, (w * 0.078), (w * 0.007), health, -52.5, speedocol.health, 105 )
 
 	surface.SetDrawColor(speedocol.lettering)
-	surface.SetMaterial(Material("unitvehicles/speedometers/mw00/turbo_lines_0.png"))
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw00/turbo_lines_0.png"))
 	surface.DrawTexturedRectRotated( speedopos.x, speedopos.y - (w * 0.001), (w * 0.165), (w * 0.165), 0 )
 	
 	local speedStr = tostring(speed)
@@ -221,7 +221,7 @@ local function mostwanted_speedometer( ... )
 		angle = angle + math.abs( math.Clamp( math.cos( RealTime() * redlinestrength ), 0, 1 ) * 5 )
 	end
 
-	surface.SetMaterial(Material("unitvehicles/speedometers/mw00/tach_needle_" .. cvs.gaugetype .. ".png")) -- Needle
+	surface.SetMaterial(UVGetMaterial("unitvehicles/speedometers/mw00/tach_needle_" .. cvs.gaugetype .. ".png")) -- Needle
 	surface.SetDrawColor(speedocol.needle)
 	surface.DrawTexturedRectRotated( speedopos.x, speedopos.y, (w * 0.04), (w * 0.16), angle )
 end

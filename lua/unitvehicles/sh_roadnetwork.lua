@@ -551,7 +551,7 @@ if SERVER then
 	end
 
 	function UVRoad_Load()
-		local raw = file.Read( UVRoad_File(), "DATA" )
+		local raw = UV_LoadFile( "roads", game.GetMap() .. ".json" )
 		local list = raw and util.JSONToTable( raw ) or {}
 
 		UVRoad_Replace( list )

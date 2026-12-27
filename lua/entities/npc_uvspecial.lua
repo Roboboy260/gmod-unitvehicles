@@ -9,7 +9,7 @@ AddCSLuaFile("npc_uvspecial.lua")
 ENT.Base = "base_entity"
 ENT.Type = "ai"
 
-include("entities/uvapi.lua")
+if SERVER then include("entities/uvapi.lua") end
 
 ENT.PrintName = "UVSpecial"
 ENT.Author = "UVPD Vehicular Autonomous Navigation and General Unit Automated Research Division"

@@ -9,7 +9,7 @@ AddCSLuaFile("npc_racervehicle.lua")
 ENT.Base = "base_entity"
 ENT.Type = "ai"
 
-include("entities/uvapi.lua")
+if SERVER then include("entities/uvapi.lua") end
 
 ENT.PrintName = "RacerVehicle"
 ENT.Author = "Razor"

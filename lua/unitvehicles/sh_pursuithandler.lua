@@ -4036,7 +4036,7 @@ else -- CLIENT Settings | HUD/Options
 
 	-- Exporting presets from presets lib into preset_import (new system)
 	timer.Simple(5, function()
-		if not LocalPlayer():IsListenServerHost() then return end
+		if not LocalPlayer().IsListenServerHost or not LocalPlayer():IsListenServerHost() then return end
 
 		local oldPresets = table.Copy( presets.GetTable("units") )
 		local shownWarn = false

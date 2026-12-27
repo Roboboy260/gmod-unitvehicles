@@ -4,7 +4,7 @@ list.Set("NPC", "npc_trafficvehicle", {
 	Category = "#uv.unitvehicles"
 })
 AddCSLuaFile("npc_trafficvehicle.lua")
-include("entities/uvapi.lua")
+if SERVER then include("entities/uvapi.lua") end
 
 ENT.Base = "base_entity"
 ENT.Type = "ai"
@@ -17,7 +17,6 @@ ENT.Instruction = "Spawn on/under the vehicle until it shows a spawn effect."
 ENT.Spawnable = false
 
 local dvd = DecentVehicleDestination
-
 
 
 if SERVER then	

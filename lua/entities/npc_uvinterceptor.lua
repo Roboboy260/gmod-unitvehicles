@@ -898,10 +898,12 @@ if SERVER then
 						throttle = -1
 					end
 				elseif side == "l" then
+					throttle = -1
 					if selfvelocity - obstVelo[1] > 100000 then
 						steer = 1
 					end
 				elseif side == "r" then
+					throttle = -1
 					if selfvelocity - obstVelo[2] > 100000 then
 						steer = -1
 					end
@@ -1781,10 +1783,12 @@ if SERVER then
 						throttle = -1
 					end
 				elseif side == "l" then
+					throttle = -1
 					if selfvelocity - obstVelo[1] > 100000 then
 						steer = 1
 					end
 				elseif side == "r" then
+					throttle = -1
 					if selfvelocity - obstVelo[2] > 100000 then
 						steer = -1
 					end

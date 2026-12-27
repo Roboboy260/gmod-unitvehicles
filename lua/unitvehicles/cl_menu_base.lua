@@ -840,32 +840,94 @@ function UV.BuildSetting(parent, st, descPanel, promptBar)
 		p:SetPaintBackground(false)
 
 		local padding = UV.ScaleH(10)
-		local y = padding
+		local rowTall = UV.ScaleH(24)
+		local rowSpacing = UV.ScaleH(4)
+		local flagW, flagH = UV.ScaleH(16), UV.ScaleH(8)
+		local flagGap = UV.ScaleH(4)
+		local entries = st.entries or {}
+		local contentTall = math.max(rowTall, #entries * (rowTall + rowSpacing))
+		local maxTall = UV.ScaleH(st.tall or 252)
 
-		for _, entry in ipairs(st.entries or {}) do
-			local row = vgui.Create("DPanel", p)
-			row:SetTall(22.5)
+		p:SetTall(math.min(contentTall, maxTall))
+
+		local scroll = vgui.Create("DScrollPanel", p)
+		scroll:Dock(FILL)
+		scroll.Paint = function() end
+
+		local sbar = scroll:GetVBar()
+		sbar:SetWide(UV.ScaleW(10))
+		function sbar:Paint(w, h)
+			draw.RoundedBox(0, 0, 0, w, h, Color(0, 0, 0, 100))
+		end
+		function sbar.btnUp:Paint(w, h)
+			draw.SimpleTextOutlined("▲", "UVMostWantedLeaderboardFont2", w * 0.5, h * 0.5, Color(255, 255, 255, self:IsHovered() and 255 * math.abs(math.sin(RealTime() * 4)) or 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1.5, color_black)
+		end
+		function sbar.btnDown:Paint(w, h)
+			draw.SimpleTextOutlined("▼", "UVMostWantedLeaderboardFont2", w * 0.5, h * 0.5, Color(255, 255, 255, self:IsHovered() and 255 * math.abs(math.sin(RealTime() * 4)) or 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1.5, color_black)
+		end
+		function sbar.btnGrip:Paint(w, h)
+			local hovered = self:IsHovered()
+			local default = Color(GetConVar("uvmenu_col_button_r"):GetInt(), GetConVar("uvmenu_col_button_g"):GetInt(), GetConVar("uvmenu_col_button_b"):GetInt(), GetConVar("uvmenu_col_button_a"):GetInt())
+			local hover = Color(GetConVar("uvmenu_col_button_hover_r"):GetInt(), GetConVar("uvmenu_col_button_hover_g"):GetInt(), GetConVar("uvmenu_col_button_hover_b"):GetInt(), GetConVar("uvmenu_col_button_hover_a"):GetInt())
+			draw.RoundedBox(12, 0, 0, w, h, hovered and hover or default)
+		end
+
+		local function ForwardMouseWheel(delta)
+			local bar = scroll:GetVBar()
+			if IsValid(bar) and bar.Enabled then
+				local oldScroll = bar:GetScroll()
+				bar:OnMouseWheeled(delta)
+				if bar:GetScroll() ~= oldScroll then
+					return true
+				end
+			end
+
+			local host = scroll:GetParent()
+			while IsValid(host) do
+				if host.OnMouseWheeled and host:OnMouseWheeled(delta) then return true end
+				host = host:GetParent()
+			end
+		end
+
+		scroll.OnMouseWheeled = function(_, delta)
+			return ForwardMouseWheel(delta)
+		end
+
+		for _, entry in ipairs(entries) do
+			local row = vgui.Create("DPanel", scroll)
+			row:SetTall(rowTall)
 			row:Dock(TOP)
-			row:DockMargin(padding, 0, padding, 4)
+			row:DockMargin(padding, 0, padding, rowSpacing)
 			row:SetPaintBackground(false)
+			row.OnMouseWheeled = function(_, delta)
+				return ForwardMouseWheel(delta)
+			end
 
 			local img = vgui.Create("DImage", row)
 			img:SetImage("flags16/" .. entry.flag .. ".png")
-			img:SetSize(16, 8)
-			img:SetPos(0, UV.ScaleW(8))
 			img:SetMouseInputEnabled(true)
 			img:SetTooltip(entry.desc or "Tooltip")
+			img.OnMouseWheeled = function(_, delta)
+				return ForwardMouseWheel(delta)
+			end
 
 			local lbl = vgui.Create("DLabel", row)
 			lbl:SetFont("UVSettingsFontSmall")
 			lbl:SetText(entry.name)
 			lbl:SetTextColor(color_white)
-			lbl:SizeToContents()
-			lbl:SetPos(UV.ScaleW(20), UV.ScaleH(2.5))
-		end
+			lbl:SetContentAlignment(4)
+			lbl:SetMouseInputEnabled(true)
+			lbl.OnMouseWheeled = function(_, delta)
+				return ForwardMouseWheel(delta)
+			end
 
-		function p:PerformLayout()
-			p:SizeToChildren(false, true)
+			function row:PerformLayout(w, h)
+				img:SetSize(flagW, flagH)
+				img:SetPos(0, math.floor((h - flagH) * 0.5))
+
+				lbl:SetPos(flagW + flagGap, 0)
+				lbl:SetSize(math.max(0, w - flagW - flagGap), h)
+			end
 		end
 
 		function p:Paint(w, h)
@@ -4931,11 +4993,12 @@ function UVMenu.EstimateTabHeight(tab, availableWidth)
 			elseif st.type == "infosimple" then
 				base = math.max(UV.ScaleH(32), GetDynamicTall(text, availableWidth * 0.95, "UVMostWantedLeaderboardFont", "UVMostWantedLeaderboardFont"))
 			elseif st.type == "info_flags" then
-				local rowHeight = 16
-				local rowSpacing = 4
+				local rowHeight = UV.ScaleH(24)
+				local rowSpacing = UV.ScaleH(4)
 				local count = #(st.entries or {})
+				local contentH = math.max(rowHeight, count * (rowHeight + rowSpacing))
 
-				base = count * (rowHeight + rowSpacing)
+				base = math.min(contentH, UV.ScaleH(st.tall or 252))
 			elseif st.type == "image" then
 				base = math.floor((availableWidth / 16) * 9)
 			elseif st.type == "label" then

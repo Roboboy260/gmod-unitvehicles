@@ -834,6 +834,11 @@ local PATH_TURN_HARD_DEG = 80
 local PATH_TURN_MIN_SPEED = 220
 local PATH_TURN_MAX_SPEED = 2000
 local PATH_TURN_LOOK_DEFAULT = 2000
+local PATH_ONCOMING_MIN_SPEED = 300
+local PATH_ONCOMING_TIME = 5
+local PATH_ONCOMING_RANGE_MIN = 2500
+local PATH_ONCOMING_RANGE_MAX = 9000
+local PATH_ONCOMING_HOLD = 2
 
 local function roadBasis( dir )
 	local flat = Vector( dir.x, dir.y, 0 )
@@ -856,6 +861,35 @@ function ENT:GetRandomSearchWaypoint()
 	if not selectedWaypoint then return end
 
 	return selectedWaypoint.Target
+end
+
+function ENT:GetOncomingLeadPathTarget( suspectPos, suspectDir, speed, leadDist )
+	local range = math.Clamp( speed * PATH_ONCOMING_TIME, PATH_ONCOMING_RANGE_MIN, PATH_ONCOMING_RANGE_MAX )
+	if CurTime() < ( self._oncomingUntil or 0 ) then range = range * 1.5 end
+
+	self._oncomingUntil = nil
+
+	if speed < PATH_ONCOMING_MIN_SPEED or self.v.rhino then return end
+
+	local unitPos 	= self.v:WorldSpaceCenter()
+	local toUnit 	= unitPos - suspectPos if toUnit:LengthSqr() > range^2 or toUnit:Dot( suspectDir ) <= 0 then return end
+
+	local points, _, ids = UVRoad_FindPath( suspectPos, unitPos, self.v ) 
+	if not points or self:PathRemainingLength( points, 1, 0 ) > range * 1.5 then return end
+	if #ids > 1 and ( points[2] - suspectPos ):Dot( suspectDir ) <= 0 then return end
+
+	local travelDir = suspectDir
+
+	for i = 1, #ids - 1 do
+		local nextDir = roadBasis( points[i + 1] - points[i] )
+		if travelDir:Dot( nextDir ) < 0.5 and table.Count( UVRoad.Nodes[ids[i]].Links ) > 2 then return end
+		travelDir = nextDir
+	end
+
+	local lead = UVRoad_LeadOnNetwork( unitPos, travelDir, math.max( leadDist, 1800 ), self.v ) if not lead or ( lead - unitPos ):Dot( travelDir ) < 200 then return end
+
+	self._oncomingUntil = CurTime() + PATH_ONCOMING_HOLD
+	return lead
 end
 
 function ENT:GetSuspectLeadPathTarget( enemy )
@@ -886,6 +920,7 @@ function ENT:GetSuspectLeadPathTarget( enemy )
 		if flatSuspect:LengthSqr() > 0.0001 then flatSuspect:Normalize() end
 		if flatForward:LengthSqr() > 0.0001 then flatForward:Normalize() else flatForward = nil end
 
+		local oncomingLead = self:GetOncomingLeadPathTarget( suspectPos, flatSuspect, speed, leadDist ) if oncomingLead then return oncomingLead end
 		local roadLead = UVRoad_LeadOnNetwork( suspectPos, suspectDir, leadDist, self.v )
 
 		-- A hairpin folds the suspect's heading back toward the unit. Following that
@@ -1293,6 +1328,10 @@ function ENT:GetSuspectMatchSpeed( throttle, straightToEnemy, eedistSqr, ahead, 
 		end
 
 		self._matchBraking = false return throttle
+	end
+
+	if curTime < ( self._oncomingUntil or 0 ) and ahead < 0 and unitAlong < 0 and eedistSqr > 1500000 and selfSpeed > math.max( enemySpeed * 0.7, 350 ) then
+		self._matchBraking = false return math.min( throttle, 0 )
 	end
 
 	local lateralSqr 	= math.max( eedistSqr - ( ahead^2 ), 0 )
@@ -1802,6 +1841,120 @@ function ENT:TryRefreshPathToTarget( enemy )
 
 	self:InvalidateNavigationPath()
 	self:PathFindToEnemy( pathTarget, enemy )
+end
+
+-- other shit
+
+function ENT:DetectObstacles()
+	if not self.v or not self.v.width then return end
+
+	local center 	= self.v:GetPos()
+	local width 	= self.v.width/4
+	local length 	= self.v.length/2
+	local velo 		= self.v:GetVelocity()
+	local speed 	= math.sqrt(velo:LengthSqr())
+	
+	local left = Vector(-0, math.Clamp(speed, length, 3000), 20)
+	local right = Vector(0, math.Clamp(speed, length, 3000), 20)
+	local leftstart = Vector(-width, length, 20)
+	local rightstart = Vector(width, length, 20)
+
+	if self.v.IsSimfphyscar then
+		left:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+		right:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+		leftstart:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+		rightstart:Rotate(Angle(0, (self.v.VehicleData.LocalAngForward.y-90), 0))
+	elseif self.v.IsGlideVehicle or self.v.LVS then
+		left:Rotate(Angle(0, -90, 0))
+		right:Rotate(Angle(0, -90, 0))
+		leftstart:Rotate(Angle(0, -90, 0))
+		rightstart:Rotate(Angle(0, -90, 0))
+	-- elseif self.v.LVS then
+	-- 	left:Rotate(Angle(0, 90, 0))
+	-- 	right:Rotate(Angle(0, 90, 0))
+	-- 	leftstart:Rotate(Angle(0, 90, 0))
+	-- 	rightstart:Rotate(Angle(0, 90, 0))
+	end
+
+	local traceendleft = nil
+	local traceendright = nil
+
+	-- LocalToWorld in this case uses the entity's position instead of worldspacecenter, which can lead to the traces going out of bounds due to the vehicle's origin being offset thanks to the vehicle devs negligence
+	if self.v.IsGlideVehicle or self.v.LVS or self.v.IsSimfphyscar then
+		traceendleft 	= self.v:LocalToWorld( left + ( Vector( 0, 1, 0 ) * 50 ) )
+		traceendright 	= self.v:LocalToWorld( right + ( Vector( 0, -1, 0 ) * 50 ) )
+	else
+		traceendleft 	= self.v:LocalToWorld( left + ( Vector( -1, 0, 0 ) * 50 ) )
+		traceendright 	= self.v:LocalToWorld( right + ( Vector( 1, 0, 0 ) * 50 ) )
+	end
+	
+	local hull = math.max( width * 0.9, 12 )
+	local mins = Vector( -hull, -hull, -4 )
+	local maxs = Vector( hull, hull, 40 )
+
+	local filter = {}
+	--local constrained = self.v.UVConstrainedEntities or constraint.GetAllConstrainedEntities(self.v)
+
+	-- if constrained then
+	-- 	for _, ent in pairs(constrained) do
+	-- 		if IsValid(ent) then filter[#filter + 1] = ent end
+	-- 	end
+	-- end
+	
+	for ent, _ in pairs( UVUnitVehicles ) do
+		if ent == self.v then continue end
+		filter[#filter + 1] = ent
+	end
+
+	for _, ent in ipairs( ents.FindByClass( "npc_trafficvehicle" ) ) do
+		filter[#filter + 1] = ent
+	end
+
+	for _, ent in ipairs( UVWreckedVehicles ) do
+		filter[#filter + 1] = ent
+	end
+
+	--local tr = util.TraceLine({start = center, endpos = self.v:LocalToWorld( Vector( 1, 0, 0 ) * length * 5 ), mask = MASK_SOLID, filter = {self.v}})
+	local trleft = util.TraceHull( {
+		start = self.v:LocalToWorld(leftstart), 
+		endpos = traceendleft, 
+		mins = mins, 
+		maxs = maxs, 
+		filter = filter, 
+		whitelist = true,
+		ignoreworld = true
+	} )
+	local trright = util.TraceHull( {
+		start = self.v:LocalToWorld(rightstart), 
+		endpos = traceendright, 
+		mins = mins, 
+		maxs = maxs, 
+		filter = filter, 
+		whitelist = true,
+		ignoreworld = true
+	} )
+
+	if UVDebugDraw() then
+		debugoverlay.SweptBox( self.v:LocalToWorld(leftstart), traceendleft, mins, maxs, angle_zero, 0.5, Color(0, 0, 255) )
+		debugoverlay.SweptBox( self.v:LocalToWorld(rightstart), traceendright, mins, maxs, angle_zero, 0.5, Color(0, 0, 255) )
+	end
+
+	local trleftvalid 	= IsValid(trleft.Entity)
+	local trrightvalid 	= IsValid(trright.Entity)
+
+	local trleftvelo 	= trleftvalid and trleft.Entity:GetVelocity():LengthSqr() or 0
+	local trrightvelo 	= trrightvalid and trright.Entity:GetVelocity():LengthSqr() or 0
+
+	if trleftvalid and trrightvalid then
+		return "lr", {trleftvelo, trrightvelo}
+	elseif trleftvalid then
+		return "l", {trleftvelo, 0}
+	elseif trrightvalid then
+		return "r", {0, trrightvelo}
+	end
+		
+	return false
+
 end
 
 function ENT:RoadblockThink()

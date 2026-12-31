@@ -42,8 +42,8 @@ ET7970]],
 		-- { flag = "tr", desc = "Türkçe | Turkish", name = "REPLACEME" },
 		{ flag = "ua", desc = "Українська | Ukrainian", name = "Mr.Negative & Renegade_Glitch" },
 		-- { flag = "vn", desc = "Tiếng Việt | Vietnamese", name = "REPLACEME" },
-		{ flag = "cn", desc = "简体中文 | Simplified Chinese", name = "Pathfinder_FUFU" },
-		-- { flag = "tw", desc = "繁體中文 | Traditional Chinese", name = "REPLACEME" },
+		{ flag = "cn", desc = "简体中文 | Simplified Chinese", name = "Pathfinder_FUFU, HaJiCharlotta, bocchi810" },
+		{ flag = "tw", desc = "繁體中文 | Traditional Chinese", name = "HaJiCharlotta, bocchi810" },
 	},
 ["Contributors"] = [[
 TalonSolid
